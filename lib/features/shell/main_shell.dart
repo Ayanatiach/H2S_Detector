@@ -43,7 +43,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   }
 
   /// Opens the scanner. If not calibrated, shows the calibration required dialog first.
-  void _openScanner() async {
+  Future<void> _openScanner() async {
+    // Enforce the 12-hour shift expiry even if the app stayed open.
+    await ref.read(baselineProvider.notifier).expireIfStale();
+    if (!mounted) return;
+
     final isCalibrated = ref.read(baselineProvider).isCalibrated;
 
     if (!isCalibrated) {

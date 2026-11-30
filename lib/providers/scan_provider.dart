@@ -1,10 +1,13 @@
 import 'dart:typed_data';
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
 import 'package:uuid/uuid.dart';
+import '../core/constants/app_strings.dart';
 import '../core/vision/color_extractor.dart';
 import '../core/vision/delta_e_calculator.dart';
+import '../core/vision/lighting_analyzer.dart';
 import '../core/constants/exposure_thresholds.dart';
 import '../models/dosimeter_reading.dart';
 import 'worker_provider.dart';
@@ -36,6 +39,46 @@ class ScanState {
   }
 }
 
+/// Thrown when the captured frame is too dark for a reliable reading.
+class LowLightException implements Exception {
+  const LowLightException(this.luminance);
+
+  /// Mean BT.601 luma of the frame (0–255).
+  final double luminance;
+
+  @override
+  String toString() => AppStrings.lowLightWarning;
+}
+
+/// Result of decoding one captured frame.
+class FrameSample {
+  const FrameSample({required this.roi, required this.lighting});
+
+  /// Mean colour of the central ROI patch.
+  final RgbSample roi;
+
+  /// Whole-frame lighting estimate.
+  final LightingResult lighting;
+}
+
+/// Decode [bytes], sample the central ROI and estimate frame lighting.
+///
+/// Top-level so it can run on a background isolate via [compute]: decoding a
+/// full-resolution camera JPEG in pure Dart takes seconds and froze the UI
+/// (including the "processing" spinner) when done on the main isolate.
+FrameSample decodeAndSampleFrame(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) {
+    throw const FormatException('Failed to decode image data.');
+  }
+  final roi = ColorExtractor.extractRoi(decoded);
+  // Lighting only needs a coarse estimate — analyse a small copy instead of
+  // iterating every pixel of a multi-megapixel frame.
+  final thumbnail = img.copyResize(decoded, width: 160);
+  final lighting = LightingAnalyzer.analyze(thumbnail);
+  return FrameSample(roi: roi, lighting: lighting);
+}
+
 /// Notifier that drives the dosimeter image analysis pipeline.
 class ScanNotifier extends StateNotifier<ScanState> {
   ScanNotifier(this._ref) : super(const ScanState());
@@ -46,34 +89,41 @@ class ScanNotifier extends StateNotifier<ScanState> {
   /// Analyse a [XFile] captured from the camera.
   ///
   /// Pipeline:
-  ///   1. Decode JPEG bytes into an [img.Image]
+  ///   1. Decode JPEG bytes into an [img.Image] (background isolate)
   ///   2. Extract average ROI RGB via [ColorExtractor.extractRoi]
-  ///   3. Run [DeltaECalculator.compute] against the stored baseline
-  ///   4. Wrap result into [DosimeterReading] and update state
+  ///   3. Reject frames that are too dark ([LightingAnalyzer])
+  ///   4. Run [DeltaECalculator.compute] against the stored baseline
+  ///   5. Wrap result into [DosimeterReading] and update state
+  ///
+  /// On failure [ScanState.latestResult] is null and [ScanState.error] holds
+  /// a user-facing message.
   Future<void> analyzeCapture(
     XFile file, {
     double baselineL = ExposureThresholds.baselineL,
     double baselineA = ExposureThresholds.baselineA,
     double baselineB = ExposureThresholds.baselineB,
   }) async {
-    state = state.copyWith(isAnalyzing: true, clearError: true);
+    // Drop the previous result up front. It used to survive a failed
+    // analysis, so the scanner re-showed an old reading as new — or stored
+    // it as the calibration baseline.
+    state = const ScanState(isAnalyzing: true);
 
     try {
       // 1. Read JPEG bytes
       final Uint8List bytes = await file.readAsBytes();
 
-      // 2. Decode image with the `image` package (pure Dart)
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) {
-        throw Exception('Failed to decode image data.');
-      }
+      // 2. Decode + sample off the UI isolate
+      final frame = await compute(decodeAndSampleFrame, bytes);
 
-      // 3. Extract average RGB from the central ROI bounding box
-      final sample = ColorExtractor.extractRoi(decoded);
+      // 3. Lighting gate — a dark frame shifts L* and produces a bogus ΔE
+      //    (and a dark calibration would hide real exposure afterwards).
+      if (frame.lighting.isTooLow) {
+        throw LowLightException(frame.lighting.estimatedLuminance);
+      }
 
       // 4. Compute ΔE against the baseline and map to ppm
       final result = DeltaECalculator.compute(
-        sample,
+        frame.roi,
         baselineL: baselineL,
         baselineA: baselineA,
         baselineB: baselineB,
@@ -95,15 +145,15 @@ class ScanNotifier extends StateNotifier<ScanState> {
         createdAt: DateTime.now(),
       );
 
-      state = state.copyWith(
-        isAnalyzing: false,
-        latestResult: reading,
-      );
+      if (!mounted) return;
+      state = ScanState(latestResult: reading);
     } catch (e) {
-      state = state.copyWith(
-        isAnalyzing: false,
-        error: 'Analysis failed: ${e.toString()}',
-        clearResult: false,
+      debugPrint('Scan analysis failed: $e');
+      if (!mounted) return;
+      state = ScanState(
+        error: e is LowLightException
+            ? AppStrings.lowLightWarning
+            : AppStrings.errorAnalysis,
       );
     }
   }

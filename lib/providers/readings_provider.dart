@@ -11,7 +11,11 @@ class ReadingsHistoryNotifier
   ReadingsHistoryNotifier() : super([]);
 
   /// Prepend a new reading to the session history.
+  ///
+  /// Ignores a reading whose id is already present (e.g. a double-tapped
+  /// SAVE), which would otherwise skew the shift statistics.
   void add(DosimeterReading reading) {
+    if (state.any((r) => r.id == reading.id)) return;
     state = [reading, ...state];
   }
 

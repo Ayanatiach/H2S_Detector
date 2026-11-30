@@ -190,11 +190,16 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                       child: WorkerBadgeMarker(
                         data: badge,
                         onTap: () {
-                          // Find zone containing this badge
-                          final zone = mapState.zones.firstWhere(
-                            (z) => z.id == badge.currentZoneId,
-                            orElse: () => mapState.zones.first,
-                          );
+                          // Find zone containing this badge. A badge outside
+                          // every sector clears the selection instead of
+                          // opening an unrelated first zone.
+                          FacilityZone? zone;
+                          for (final z in mapState.zones) {
+                            if (z.id == badge.currentZoneId) {
+                              zone = z;
+                              break;
+                            }
+                          }
                           notifier.selectZone(zone);
                         },
                       ),
@@ -337,7 +342,10 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'EVACUATION ORDER BROADCAST FOR ${mapState.selectedZone?.name ?? "SECTOR"}',
+                        // Name the evacuated zone — not whichever zone is
+                        // currently selected, which relabelled the order as
+                        // soon as another sector was tapped.
+                        'EVACUATION ORDER BROADCAST FOR ${_evacuatedZoneName(mapState)}',
                         style: GoogleFonts.jetBrainsMono(
                           color: Colors.white,
                           fontSize: 11,
@@ -373,6 +381,13 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
         ],
       ),
     );
+  }
+
+  String _evacuatedZoneName(FacilityMapState state) {
+    for (final zone in state.zones) {
+      if (zone.id == state.evacuatedZoneId) return zone.name;
+    }
+    return 'SECTOR';
   }
 
   Widget _buildMapControl({

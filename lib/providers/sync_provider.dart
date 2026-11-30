@@ -1,16 +1,33 @@
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Only `Supabase` is needed; a full import would also pull in the SDK's many
+// re-exports alongside Riverpod's `Provider` types.
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../models/dosimeter_reading.dart';
 import '../features/sync/supabase_service.dart';
 import '../features/sync/offline_queue_service.dart';
 import '../core/constants/app_strings.dart';
+import 'readings_provider.dart';
 
 // ── Connectivity ──────────────────────────────────────────────────────────────
 
 /// Stream of current connectivity result.
-final connectivityProvider = StreamProvider<List<ConnectivityResult>>((ref) {
-  return Connectivity().onConnectivityChanged;
+///
+/// Emits the current state first: `onConnectivityChanged` alone does not
+/// guarantee an initial event, which left the app treating itself as offline
+/// until the network happened to change.
+final connectivityProvider =
+    StreamProvider<List<ConnectivityResult>>((ref) async* {
+  final connectivity = Connectivity();
+  try {
+    yield await connectivity.checkConnectivity();
+  } catch (_) {
+    // Plugin unavailable (tests / unsupported platform) — rely on the stream.
+  }
+  yield* connectivity.onConnectivityChanged;
 });
 
 /// True if the device currently has any network access.
@@ -56,32 +73,80 @@ class SyncState {
 
 /// Manages cloud sync, offline queuing, and readings persistence.
 class SyncNotifier extends StateNotifier<SyncState> {
-  SyncNotifier(this._ref) : super(const SyncState()) {
-    _init();
+  SyncNotifier(this._ref, {SupabaseService? supabase})
+      : _supabase = supabase,
+        super(const SyncState()) {
+    _ready = _init();
+
+    // Flush the queue whenever the device comes (back) online. Fires
+    // immediately too, so readings left over from a previous session are
+    // uploaded as soon as the app starts with a connection.
+    _ref.listen<bool>(
+      isOnlineProvider,
+      (wasOnline, isOnline) {
+        if (isOnline && wasOnline != true) {
+          onConnectivityRestored();
+        }
+      },
+      fireImmediately: true,
+    );
   }
 
   final Ref _ref;
   SupabaseService? _supabase;
   OfflineQueueService? _queue;
+  late final Future<void> _ready;
+  bool _isFlushing = false;
 
   Future<void> _init() async {
-    final prefs = await SharedPreferences.getInstance();
-    _queue = OfflineQueueService(prefs);
+    // Previously nothing ever attached a SupabaseService, so the queue was
+    // never uploaded. Connect to the client initialised in main().
+    _supabase ??= _connectSupabase();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _queue = OfflineQueueService(prefs);
+    } catch (_) {
+      return; // No local storage available on this platform.
+    }
+    if (!mounted) return;
     state = state.copyWith(queueLength: _queue!.queueLength);
+  }
+
+  /// Returns a service bound to the global Supabase client, or null when
+  /// `Supabase.initialize()` failed or never ran (offline-only mode).
+  SupabaseService? _connectSupabase() {
+    try {
+      return SupabaseService(Supabase.instance.client);
+    } catch (_) {
+      return null;
+    }
   }
 
   void attachSupabase(SupabaseService service) {
     _supabase = service;
   }
 
-  /// Save a reading locally then attempt to sync immediately.
+  /// Save a reading locally then attempt to sync in the background.
   Future<void> saveAndSync(DosimeterReading reading) async {
-    await _queue?.enqueue(reading);
-    state = state.copyWith(queueLength: _queue?.queueLength ?? 0);
+    await _ready;
+    final queue = _queue;
+    if (queue == null) {
+      if (mounted) {
+        state = state.copyWith(
+          status: SyncStatus.failed,
+          message: 'Local storage unavailable — reading not queued',
+        );
+      }
+      return;
+    }
 
-    final isOnline = _ref.read(isOnlineProvider);
-    if (isOnline) {
-      await _flushQueue();
+    await queue.enqueue(reading);
+    if (!mounted) return;
+    state = state.copyWith(queueLength: queue.queueLength);
+
+    if (_ref.read(isOnlineProvider)) {
+      // Upload without making the caller wait on the network.
+      unawaited(_flushQueue());
     } else {
       state = state.copyWith(
         status: SyncStatus.offline,
@@ -92,33 +157,60 @@ class SyncNotifier extends StateNotifier<SyncState> {
 
   /// Attempt to upload all queued readings to Supabase.
   Future<void> _flushQueue() async {
-    if (_supabase == null || _queue == null) return;
+    final queue = _queue;
+    if (queue == null || _isFlushing || !mounted) return;
 
-    final pending = _queue!.getQueue();
+    final pending = queue.getQueue();
     if (pending.isEmpty) return;
 
+    final supabase = _supabase;
+    if (supabase == null) {
+      // Don't report "Synced" when nothing can reach the cloud.
+      state = state.copyWith(
+        status: SyncStatus.failed,
+        queueLength: pending.length,
+        message:
+            'Cloud sync not configured — ${pending.length} reading(s) stored locally',
+      );
+      return;
+    }
+
+    _isFlushing = true;
     state = state.copyWith(status: SyncStatus.syncing);
 
     try {
-      final synced = await _supabase!.batchInsert(pending);
+      final synced = await supabase.batchInsert(pending);
       for (final r in synced) {
-        await _queue!.remove(r);
+        await queue.remove(r);
       }
+      if (!mounted) return;
+
+      // Reflect the upload in the session history (synced flag).
+      final history = _ref.read(readingsHistoryProvider.notifier);
+      for (final r in synced) {
+        history.updateSyncStatus(r);
+      }
+
       state = state.copyWith(
         status: SyncStatus.success,
-        queueLength: _queue!.queueLength,
+        queueLength: queue.queueLength,
         message: AppStrings.syncStatusOnline,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         status: SyncStatus.failed,
+        queueLength: queue.queueLength,
         message: '${AppStrings.errorSyncFailed}: $e',
       );
+    } finally {
+      _isFlushing = false;
     }
   }
 
   /// Called when connectivity is restored — flush the queue.
   Future<void> onConnectivityRestored() async {
+    await _ready;
     await _flushQueue();
   }
 

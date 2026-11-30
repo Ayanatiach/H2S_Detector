@@ -71,11 +71,15 @@ class _ScannerOverlayState extends State<ScannerOverlay>
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
 
-        // ROI rectangle — centred, 72 % width, 22 % height
+        // ROI rectangle — centred, 72 % width, 22 % height.
+        // Must stay centred on the screen: the full-screen cover-fit preview
+        // maps the screen centre to the image centre, which is where
+        // ColorExtractor samples. (It used to sit 4 % above centre, so the
+        // calibrate point was not where the pixels were sampled.)
         final roiWidth = w * 0.72;
         final roiHeight = h * 0.22;
         final roiLeft = (w - roiWidth) / 2;
-        final roiTop = (h - roiHeight) / 2 - h * 0.04;
+        final roiTop = (h - roiHeight) / 2;
         final roiRect = Rect.fromLTWH(roiLeft, roiTop, roiWidth, roiHeight);
 
         return AnimatedBuilder(

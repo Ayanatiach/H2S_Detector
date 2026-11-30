@@ -238,7 +238,12 @@ void main() {
         }
       }
     });
-  });
+  },
+      // This group writes to the production `dosimeter_logs` table and needs
+      // network access, so it must not run on every `flutter test`.
+      skip: Platform.environment['RUN_LIVE_SUPABASE_TESTS'] == '1'
+          ? false
+          : 'Hits the live Supabase project; set RUN_LIVE_SUPABASE_TESTS=1 to run.');
 
   group('5. UI Virtual Widget Tests', () {
     testWidgets('Dashboard renders populated reading and warning status card', (tester) async {
@@ -454,17 +459,17 @@ void main() {
       await tester.tap(scanButton);
       await tester.pumpAndSettle();
 
-      // Verify calibration required dialog appears
+      // Verify calibration required dialog appears (labels are upper-case)
       expect(find.text('CALIBRATION REQUIRED'), findsWidgets);
-      expect(find.text('Back'), findsOneWidget);
-      expect(find.text('Calibrate'), findsWidgets);
+      expect(find.text('BACK'), findsOneWidget);
+      expect(find.text('CALIBRATE'), findsWidgets);
 
-      // Tap 'Back' to dismiss
-      await tester.tap(find.text('Back'));
+      // Tap 'BACK' to dismiss
+      await tester.tap(find.text('BACK'));
       await tester.pumpAndSettle();
 
       // Dialog dismissed, still on dashboard
-      expect(find.text('Back'), findsNothing);
+      expect(find.text('BACK'), findsNothing);
       expect(find.text(AppStrings.appName.toUpperCase()), findsOneWidget);
     });
 
@@ -509,8 +514,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('CALIBRATION REQUIRED'), findsWidgets);
-      expect(find.text('Back'), findsOneWidget);
-      expect(find.text('Calibrate'), findsWidgets);
+      expect(find.text('BACK'), findsOneWidget);
+      expect(find.text('CALIBRATE'), findsWidgets);
     });
 
     testWidgets('ScannerOverlay renders clean reticle without colored corner reference squares', (tester) async {

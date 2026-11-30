@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/kinetic_colors.dart';
+import '../../../models/dosimeter_reading.dart';
 import '../../../models/exposure_status.dart';
 import '../../../providers/baseline_provider.dart';
 import '../../../providers/readings_provider.dart';
@@ -10,14 +13,20 @@ import '../../../providers/theme_provider.dart';
 import '../../scanner/scanner_screen.dart';
 
 enum TimeframeFilter {
-  m15('15M'),
-  h1('1H'),
-  h8('8H'),
-  h24('24H');
+  m15('15M', Duration(minutes: 15)),
+  h1('1H', Duration(hours: 1)),
+  h8('8H', Duration(hours: 8)),
+  h24('24H', Duration(hours: 24));
 
-  const TimeframeFilter(this.label);
+  const TimeframeFilter(this.label, this.window);
   final String label;
+
+  /// How far back the trend chart looks.
+  final Duration window;
 }
+
+String _hhmm(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// Full screen implementation of stitch_ai_h2s_gas_detector_graph (Dark & Light).
 class GasDetectorGraphScreen extends ConsumerStatefulWidget {
@@ -36,9 +45,14 @@ class _GasDetectorGraphScreenState
   Widget build(BuildContext context) {
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     final latestReading = ref.watch(latestReadingProvider);
-    final isCalibrated = ref.watch(baselineProvider).isCalibrated;
+    final history = ref.watch(readingsHistoryProvider);
+    final baseline = ref.watch(baselineProvider);
+    final isCalibrated = baseline.isCalibrated && !baseline.isExpired;
 
-    final currentPpm = latestReading?.estimatedPpm ?? 0.08;
+    // No fabricated values: before the first scan this used to show a fake
+    // 0.08 ppm "NORMAL / SAFE" reading on the home screen.
+    final hasReading = latestReading != null;
+    final currentPpm = latestReading?.estimatedPpm ?? 0.0;
     final currentStatus = latestReading?.status ?? ExposureStatus.safe;
     final oshaPelPercent = ((currentPpm / 10.0) * 100).clamp(0, 100);
 
@@ -50,6 +64,46 @@ class _GasDetectorGraphScreenState
     final secondaryText = isDark
         ? KineticColors.darkTextSecondary
         : KineticColors.lightTextSecondary;
+
+    final statusColor =
+        hasReading ? _getStatusColor(currentStatus) : secondaryText;
+    final statusLabel =
+        hasReading ? _getStatusLabel(currentStatus) : 'NO READING';
+    // The PEL badge was always green, even at 100 % of the limit.
+    final pelColor = !hasReading
+        ? secondaryText
+        : currentPpm >= 10.0
+            ? KineticColors.dangerRed
+            : currentPpm >= 5.0
+                ? KineticColors.amber
+                : KineticColors.emeraldSafe;
+
+    // Trend chart data: this used to be a hard-coded curve with fixed
+    // 14:00–15:00 labels, and the timeframe filter changed nothing.
+    final now = DateTime.now();
+    final window = _selectedTimeframe.window;
+    final windowStart = now.subtract(window);
+    final windowReadings = history
+        .where((r) => !r.createdAt.isBefore(windowStart))
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    final calibratedAt = baseline.calibratedAt;
+    final String calibrationValue;
+    final String calibrationSubtext;
+    if (!isCalibrated) {
+      calibrationValue = 'NOT CAL';
+      calibrationSubtext = 'TAP TO CALIBRATE';
+    } else if (calibratedAt == null) {
+      calibrationValue = 'OK';
+      calibrationSubtext = 'CALIBRATED';
+    } else {
+      final remaining =
+          BaselineState.shiftValidity - now.difference(calibratedAt);
+      calibrationValue = _hhmm(calibratedAt);
+      calibrationSubtext =
+          'VALID ${remaining.inHours}H ${remaining.inMinutes.remainder(60)}M';
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -340,18 +394,18 @@ class _GasDetectorGraphScreenState
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 9, vertical: 3),
                             decoration: BoxDecoration(
-                              color: _getStatusColor(currentStatus).withValues(alpha: 0.15),
+                              color: statusColor.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                  color: _getStatusColor(currentStatus).withValues(alpha: 0.4)),
+                                  color: statusColor.withValues(alpha: 0.4)),
                             ),
                             child: Text(
-                              _getStatusLabel(currentStatus),
+                              statusLabel,
                               style: GoogleFonts.barlowCondensed(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.8,
-                                color: _getStatusColor(currentStatus),
+                                color: statusColor,
                               ),
                             ),
                           ),
@@ -370,7 +424,9 @@ class _GasDetectorGraphScreenState
                             textBaseline: TextBaseline.alphabetic,
                             children: [
                               Text(
-                                currentPpm.toStringAsFixed(2),
+                                hasReading
+                                    ? currentPpm.toStringAsFixed(2)
+                                    : '--',
                                 style: GoogleFonts.barlowCondensed(
                                   fontSize: 52,
                                   fontWeight: FontWeight.w900,
@@ -397,17 +453,19 @@ class _GasDetectorGraphScreenState
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: KineticColors.emeraldSafe.withValues(alpha: 0.15),
+                                  color: pelColor.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
-                                      color: KineticColors.emeraldSafe.withValues(alpha: 0.3)),
+                                      color: pelColor.withValues(alpha: 0.3)),
                                 ),
                                 child: Text(
-                                  '${oshaPelPercent.toStringAsFixed(0)}% OSHA PEL',
+                                  hasReading
+                                      ? '${oshaPelPercent.toStringAsFixed(0)}% OSHA PEL'
+                                      : '--% OSHA PEL',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: KineticColors.emeraldSafe,
+                                    color: pelColor,
                                   ),
                                 ),
                               ),
@@ -462,7 +520,9 @@ class _GasDetectorGraphScreenState
                             ClipRRect(
                               borderRadius: BorderRadius.circular(4),
                               child: LinearProgressIndicator(
-                                value: (currentPpm / 20.0).clamp(0.02, 1.0),
+                                value: hasReading
+                                    ? (currentPpm / 20.0).clamp(0.02, 1.0)
+                                    : 0.0,
                                 minHeight: 7,
                                 backgroundColor: isDark
                                     ? KineticColors.darkSurfaceContainer
@@ -620,10 +680,27 @@ class _GasDetectorGraphScreenState
                             CustomPaint(
                               size: const Size(double.infinity, 170),
                               painter: _TrendGraphPainter(
-                                currentPpm: currentPpm,
+                                readings: windowReadings,
+                                windowStart: windowStart,
+                                windowEnd: now,
                                 isDark: isDark,
                               ),
                             ),
+
+                            if (windowReadings.isEmpty)
+                              Positioned.fill(
+                                child: Center(
+                                  child: Text(
+                                    'NO SCANS IN PAST ${_selectedTimeframe.label}',
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.6,
+                                      color: secondaryText,
+                                    ),
+                                  ),
+                                ),
+                              ),
 
                             // Live Pill overlay on graph
                             Positioned(
@@ -650,7 +727,11 @@ class _GasDetectorGraphScreenState
                                     ),
                                     const SizedBox(width: 5),
                                     Text(
-                                      '${currentPpm.toStringAsFixed(2)} PPM (LIVE)',
+                                      // A camera scan is a point-in-time
+                                      // reading, not a live sensor stream.
+                                      hasReading
+                                          ? '${currentPpm.toStringAsFixed(2)} PPM (LATEST)'
+                                          : 'NO SCANS YET',
                                       style: GoogleFonts.jetBrainsMono(
                                         fontSize: 9,
                                         fontWeight: FontWeight.bold,
@@ -670,31 +751,26 @@ class _GasDetectorGraphScreenState
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    '14:00',
-                                    style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 9, color: secondaryText),
-                                  ),
-                                  Text(
-                                    '14:20',
-                                    style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 9, color: secondaryText),
-                                  ),
-                                  Text(
-                                    '14:40',
-                                    style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 9, color: secondaryText),
-                                  ),
-                                  Text(
-                                    '15:00',
+                                // Real window boundaries (were fixed
+                                // 14:00–15:00 labels).
+                                children: List<Widget>.generate(4, (i) {
+                                  final isNow = i == 3;
+                                  final t = isNow
+                                      ? now
+                                      : windowStart.add(window * (i / 3));
+                                  return Text(
+                                    _hhmm(t),
                                     style: GoogleFonts.jetBrainsMono(
                                       fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: KineticColors.cyanAlt,
+                                      fontWeight: isNow
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      color: isNow
+                                          ? KineticColors.cyanAlt
+                                          : secondaryText,
                                     ),
-                                  ),
-                                ],
+                                  );
+                                }),
                               ),
                             ),
                           ],
@@ -756,9 +832,11 @@ class _GasDetectorGraphScreenState
                   ),
                   _buildDiagnosticTile(
                     title: 'CALIBRATION',
-                    value: isCalibrated ? '99.2' : 'NOT CAL',
-                    unit: isCalibrated ? '%' : '',
-                    subtext: isCalibrated ? 'CALIBRATED TODAY' : 'TAP TO CALIBRATE',
+                    // Real calibration time / remaining validity (was a fixed
+                    // "99.2 % — CALIBRATED TODAY").
+                    value: calibrationValue,
+                    unit: '',
+                    subtext: calibrationSubtext,
                     subtextColor: isCalibrated
                         ? KineticColors.emeraldSafe
                         : KineticColors.amber,
@@ -903,106 +981,151 @@ class _GasDetectorGraphScreenState
   }
 }
 
+/// Plots the session's scans (ppm over time) inside the selected window.
+///
+/// Replaces a hard-coded decorative curve whose only live input was the
+/// end-point, and whose "1.00 PPM" alarm line sat at a fixed height that
+/// actually corresponded to ~2 ppm.
 class _TrendGraphPainter extends CustomPainter {
   const _TrendGraphPainter({
-    required this.currentPpm,
+    required this.readings,
+    required this.windowStart,
+    required this.windowEnd,
     required this.isDark,
   });
 
-  final double currentPpm;
+  /// Readings inside the window, oldest first.
+  final List<DosimeterReading> readings;
+  final DateTime windowStart;
+  final DateTime windowEnd;
   final bool isDark;
+
+  /// ppm level of the dashed alarm line ("1.00 PPM ALARM LVL 1").
+  static const double alarmPpm = 1.0;
+
+  static Color _statusColor(ExposureStatus status) {
+    switch (status) {
+      case ExposureStatus.safe:
+        return KineticColors.emeraldSafe;
+      case ExposureStatus.warning:
+        return KineticColors.amber;
+      case ExposureStatus.critical:
+        return KineticColors.dangerRed;
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
+    // Plot area — leave room for the pill (top) and the time axis (bottom).
+    final top = h * 0.18;
+    final bottom = h * 0.82;
+    const left = 10.0;
+    final right = math.max(left + 1, w - 10.0);
+
+    // Keep the alarm line on-scale and leave ~20 % headroom above the peak.
+    final peak = readings.fold<double>(
+        0.0, (m, r) => math.max(m, r.estimatedPpm));
+    final maxPpm = math.max(alarmPpm * 4, peak * 1.2);
+
+    double yFor(double ppm) =>
+        bottom - (ppm.clamp(0.0, maxPpm) / maxPpm) * (bottom - top);
+
+    final spanMs =
+        math.max(1, windowEnd.difference(windowStart).inMilliseconds);
+    double xFor(DateTime t) {
+      final f = (t.difference(windowStart).inMilliseconds / spanMs)
+          .clamp(0.0, 1.0);
+      return left + f * (right - left);
+    }
+
     // Grid lines
     final gridPaint = Paint()
       ..color = isDark ? Colors.white10 : Colors.black12
       ..strokeWidth = 1.0;
+    canvas.drawLine(Offset(0, bottom), Offset(w, bottom), gridPaint);
+    canvas.drawLine(
+        Offset(0, (top + bottom) / 2), Offset(w, (top + bottom) / 2), gridPaint);
 
+    // Alarm threshold dashed line at its real ppm position
     final dashPaint = Paint()
       ..color = KineticColors.blazeOrange.withValues(alpha: 0.7)
       ..strokeWidth = 1.2
       ..style = PaintingStyle.stroke;
-
-    // 1.00 PPM Alarm threshold dashed line
-    final alarmY = h * 0.25;
+    final alarmY = yFor(alarmPpm);
     for (double x = 0; x < w; x += 8) {
       canvas.drawLine(Offset(x, alarmY), Offset(x + 4, alarmY), dashPaint);
     }
 
-    // Horizontal baseline
-    canvas.drawLine(Offset(0, h * 0.55), Offset(w, h * 0.55), gridPaint);
-    canvas.drawLine(Offset(0, h * 0.85), Offset(w, h * 0.85), gridPaint);
+    if (readings.isEmpty) return;
 
-    // Build curve points
     final points = [
-      Offset(10, h * 0.82),
-      Offset(w * 0.22, h * 0.78),
-      Offset(w * 0.45, h * 0.65),
-      Offset(w * 0.68, h * 0.72),
-      Offset(w * 0.85, h * 0.76),
-      Offset(w * 0.96, (h * 0.85) - ((currentPpm / 2.0) * h * 0.6).clamp(0, h * 0.65)),
+      for (final r in readings) Offset(xFor(r.createdAt), yFor(r.estimatedPpm)),
     ];
 
-    final path = Path();
-    path.moveTo(points.first.dx, points.first.dy);
+    if (points.length > 1) {
+      final path = Path()..moveTo(points.first.dx, points.first.dy);
+      for (int i = 0; i < points.length - 1; i++) {
+        final p0 = points[i];
+        final p1 = points[i + 1];
+        final midX = (p0.dx + p1.dx) / 2;
+        path.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      }
 
-    for (int i = 0; i < points.length - 1; i++) {
-      final p0 = points[i];
-      final p1 = points[i + 1];
-      final midX = (p0.dx + p1.dx) / 2;
-      path.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      // Fill gradient
+      final fillPath = Path.from(path)
+        ..lineTo(points.last.dx, bottom)
+        ..lineTo(points.first.dx, bottom)
+        ..close();
+      final fillPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            KineticColors.cyanAlt.withValues(alpha: 0.35),
+            KineticColors.blazeOrange.withValues(alpha: 0.08),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, w, h));
+      canvas.drawPath(fillPath, fillPaint);
+
+      // Stroke line
+      final strokePaint = Paint()
+        ..color = KineticColors.cyanAlt
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(path, strokePaint);
     }
 
-    // Fill gradient
-    final fillPath = Path.from(path)
-      ..lineTo(points.last.dx, h * 0.9)
-      ..lineTo(points.first.dx, h * 0.9)
-      ..close();
-
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          KineticColors.cyanAlt.withValues(alpha: 0.35),
-          KineticColors.blazeOrange.withValues(alpha: 0.08),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-
-    canvas.drawPath(fillPath, fillPaint);
-
-    // Stroke line
-    final strokePaint = Paint()
-      ..color = KineticColors.cyanAlt
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawPath(path, strokePaint);
-
-    // Endpoint pulsating dot
-    final endPoint = points.last;
-    canvas.drawCircle(
-        endPoint, 6.0, Paint()..color = KineticColors.cyanAlt.withValues(alpha: 0.3));
-    canvas.drawCircle(endPoint, 3.5, Paint()..color = KineticColors.cyanAlt);
-    canvas.drawCircle(
-      endPoint,
-      3.5,
-      Paint()
-        ..color = isDark ? KineticColors.darkBg : Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
+    // One dot per scan, coloured by its hazard status
+    final ringColor = isDark ? KineticColors.darkBg : Colors.white;
+    for (int i = 0; i < points.length; i++) {
+      final color = _statusColor(readings[i].status);
+      final isLatest = i == points.length - 1;
+      if (isLatest) {
+        canvas.drawCircle(
+            points[i], 6.0, Paint()..color = color.withValues(alpha: 0.3));
+      }
+      canvas.drawCircle(points[i], 3.5, Paint()..color = color);
+      canvas.drawCircle(
+        points[i],
+        3.5,
+        Paint()
+          ..color = ringColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _TrendGraphPainter oldDelegate) {
-    return oldDelegate.currentPpm != currentPpm ||
+    return oldDelegate.readings != readings ||
+        oldDelegate.windowStart != windowStart ||
+        oldDelegate.windowEnd != windowEnd ||
         oldDelegate.isDark != isDark;
   }
 }

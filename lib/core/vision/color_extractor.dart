@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:image/image.dart' as img;
 
 /// Result from color extraction of a dosimeter ROI patch.
@@ -29,30 +31,38 @@ class RgbSample {
 /// Extracts the average RGB colour from the central Region of Interest (ROI)
 /// of a captured dosimeter image.
 ///
-/// The ROI is a proportional rectangle centred on the image, intended to
-/// correspond to the coloured reaction zone of the H₂S dosimeter strip.
+/// The ROI is a square centred on the image (the scanner's calibrate point),
+/// intended to correspond to the coloured reaction zone of the H₂S dosimeter
+/// strip.
 abstract final class ColorExtractor {
-  /// Fraction of image width / height to use as the ROI crop.
-  static const double roiFraction = 0.35;
+  /// Side of the sampled square, as a fraction of the image's shorter side.
+  ///
+  /// A centred square (a) covers the same region whether or not the camera
+  /// stored the JPEG rotated via EXIF orientation, and (b) stays inside the
+  /// on-screen targeting frame on common phone aspect ratios. The previous
+  /// 35 % × 35 % rectangle extended above and below the on-screen frame, so
+  /// background around the strip was averaged into the reading.
+  static const double roiFraction = 0.2;
 
-  /// Sample the average RGB of the central [roiFraction] × [roiFraction]
-  /// bounding box of [image].
+  /// Sample the average RGB of the central square ROI of [image].
   ///
   /// Steps:
-  ///   1. Compute the pixel coordinates of the centred ROI rectangle.
-  ///   2. Iterate over every pixel inside that rectangle.
+  ///   1. Compute the pixel coordinates of the centred ROI square.
+  ///   2. Iterate over every pixel inside that square.
   ///   3. Accumulate R, G, B channel values and divide by pixel count.
   static RgbSample extractRoi(img.Image image) {
     final w = image.width;
     final h = image.height;
+    if (w <= 0 || h <= 0) {
+      return const RgbSample(r: 128, g: 128, b: 128, pixelCount: 0);
+    }
 
-    // ROI bounds — centred crop
-    final roiW = (w * roiFraction).round();
-    final roiH = (h * roiFraction).round();
-    final x0 = ((w - roiW) / 2).round();
-    final y0 = ((h - roiH) / 2).round();
-    final x1 = x0 + roiW;
-    final y1 = y0 + roiH;
+    // ROI bounds — centred square
+    final side = math.max(1, (math.min(w, h) * roiFraction).round());
+    final x0 = (w - side) ~/ 2;
+    final y0 = (h - side) ~/ 2;
+    final x1 = x0 + side;
+    final y1 = y0 + side;
 
     double sumR = 0, sumG = 0, sumB = 0;
     int count = 0;

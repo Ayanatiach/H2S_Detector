@@ -72,11 +72,15 @@ class _IndustrialButtonState extends State<IndustrialButton>
           )
         : widget.gradient;
 
+    // A loading button must not accept taps (it previously still fired
+    // onPressed while showing its spinner).
+    final canTap = widget.onPressed != null && !widget.isLoading;
+
     return GestureDetector(
-      onTapDown: widget.onPressed != null ? _onTapDown : null,
-      onTapUp: widget.onPressed != null ? _onTapUp : null,
-      onTapCancel: widget.onPressed != null ? _onTapCancel : null,
-      onTap: widget.onPressed,
+      onTapDown: canTap ? _onTapDown : null,
+      onTapUp: canTap ? _onTapUp : null,
+      onTapCancel: canTap ? _onTapCancel : null,
+      onTap: canTap ? widget.onPressed : null,
       child: AnimatedBuilder(
         animation: _scale,
         builder: (context, child) => Transform.scale(

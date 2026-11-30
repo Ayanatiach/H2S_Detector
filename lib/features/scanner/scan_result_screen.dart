@@ -379,44 +379,61 @@ class _RegulatoryNote extends StatelessWidget {
   }
 }
 
-class _ActionBar extends ConsumerWidget {
+class _ActionBar extends ConsumerStatefulWidget {
   const _ActionBar({required this.reading});
   final DosimeterReading reading;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ActionBar> createState() => _ActionBarState();
+}
+
+class _ActionBarState extends ConsumerState<_ActionBar> {
+  /// Guards against double-taps while the reading is being saved, which used
+  /// to add / enqueue the same reading several times.
+  bool _isSaving = false;
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
+    final reading = widget.reading;
+    // Save to history + local queue; the upload continues in the background.
+    ref.read(readingsHistoryProvider.notifier).add(reading);
+    await ref.read(syncProvider.notifier).saveAndSync(reading);
+    if (!mounted) return;
+    ref.read(scanProvider.notifier).clearResult();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.savedSuccess,
+            style: GoogleFonts.inter(color: Colors.black)),
+        backgroundColor: AppColors.safe,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    // Pop back to dashboard
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       children: [
         IndustrialButton(
           label: AppStrings.saveReading,
           icon: Icons.save_rounded,
-          onPressed: () async {
-            // Save to history + sync
-            ref.read(readingsHistoryProvider.notifier).add(reading);
-            await ref.read(syncProvider.notifier).saveAndSync(reading);
-            ref.read(scanProvider.notifier).clearResult();
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(AppStrings.savedSuccess,
-                      style: GoogleFonts.inter(color: Colors.black)),
-                  backgroundColor: AppColors.safe,
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-              // Pop back to dashboard
-              Navigator.of(context).popUntil((r) => r.isFirst);
-            }
-          },
+          isLoading: _isSaving,
+          onPressed: _isSaving ? null : _save,
         ),
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton(
-            onPressed: () {
-              ref.read(scanProvider.notifier).clearResult();
-              Navigator.of(context).pop();
-            },
+            onPressed: _isSaving
+                ? null
+                : () {
+                    ref.read(scanProvider.notifier).clearResult();
+                    Navigator.of(context).pop();
+                  },
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: AppColors.textSecondary.withValues(alpha: 0.3)),
               padding: const EdgeInsets.symmetric(vertical: 16),

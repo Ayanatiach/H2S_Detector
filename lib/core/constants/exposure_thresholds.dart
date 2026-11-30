@@ -67,6 +67,11 @@ abstract final class ExposureThresholds {
     if (ppm <= 0.0) return 0.0;
     if (ppm < 0.9) {
       return (ppm / 0.9) * safeMaxDeltaE;
+    } else if (ppm < 1.0) {
+      // The forward curve jumps from 0.9 to 1.0 ppm at ΔE = 5.0, so nothing
+      // maps into this gap. Snap to the boundary — the warning formula below
+      // returned ΔE < 5 here, making the inverse non-monotonic.
+      return safeMaxDeltaE;
     } else if (ppm < 20.0) {
       final t = (ppm - 1.0) / 18.0;
       return safeMaxDeltaE + t * (warningMaxDeltaE - safeMaxDeltaE);

@@ -42,6 +42,11 @@ class CameraNotifier extends StateNotifier<CameraState> {
 
   CameraController? _controller;
 
+  /// Incremented by every [initialize] / [releaseCamera] so an initialisation
+  /// that is overtaken (screen closed, app backgrounded) can bail out instead
+  /// of publishing a controller that has already been released.
+  int _session = 0;
+
   /// Request camera permission then initialize the rear camera at max resolution.
   ///
   /// Call order:
@@ -50,27 +55,38 @@ class CameraNotifier extends StateNotifier<CameraState> {
   ///   3. On denial → set [CameraState.isPermissionDenied] = true
   Future<void> initialize() async {
     if (state.isInitializing) return;
-    state = state.copyWith(isInitializing: true, error: null);
+    final session = ++_session;
+    bool isStale() => !mounted || session != _session;
 
-    // ── 1. Permission gate ────────────────────────────────────────────────
-    final status = await Permission.camera.request();
-    if (!status.isGranted) {
-      state = state.copyWith(
-        isInitializing: false,
-        isPermissionDenied: true,
-        error: status.isPermanentlyDenied
-            ? 'Camera access permanently denied. Enable it in Settings > H₂S Detector.'
-            : 'Camera permission is required to scan dosimeter strips.',
-      );
-      return;
-    }
+    // Publish "no controller" before disposing the old one so the preview
+    // never renders a disposed controller.
+    state = const CameraState(isInitializing: true);
 
-    // ── 2. Enumerate cameras ──────────────────────────────────────────────
+    // Never leak a previous controller: opening the same camera twice fails
+    // on many Android devices and keeps the camera (and its privacy
+    // indicator) switched on.
+    await _disposeController();
+    if (isStale()) return;
+
     try {
+      // ── 1. Permission gate ──────────────────────────────────────────────
+      final status = await Permission.camera.request();
+      if (isStale()) return;
+      if (!status.isGranted) {
+        state = CameraState(
+          isPermissionDenied: true,
+          error: status.isPermanentlyDenied
+              ? 'Camera access permanently denied. Enable it in Settings > H₂S Detector.'
+              : 'Camera permission is required to scan dosimeter strips.',
+        );
+        return;
+      }
+
+      // ── 2. Enumerate cameras ────────────────────────────────────────────
       final cameras = await availableCameras();
+      if (isStale()) return;
       if (cameras.isEmpty) {
-        state = state.copyWith(
-          isInitializing: false,
+        state = const CameraState(
           error: 'No camera hardware found on this device.',
         );
         return;
@@ -83,56 +99,69 @@ class CameraNotifier extends StateNotifier<CameraState> {
       );
 
       // ── 3. Open at maximum resolution for accurate colorimetry ─────────
-      _controller = CameraController(
+      final controller = CameraController(
         rearCamera,
         ResolutionPreset.max, // highest resolution available
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
+      _controller = controller;
 
-      await _controller!.initialize();
+      await controller.initialize();
+      if (isStale()) {
+        if (identical(_controller, controller)) _controller = null;
+        await _safeDispose(controller);
+        return;
+      }
 
-      // Auto-focus and auto-exposure give the best colorimetric accuracy
-      await _controller!.setFocusMode(FocusMode.auto);
-      await _controller!.setExposureMode(ExposureMode.auto);
+      // Auto-focus and auto-exposure give the best colorimetric accuracy.
+      // Not every device supports these modes; a failure here must not take
+      // down an otherwise working camera.
+      try {
+        await controller.setFocusMode(FocusMode.auto);
+      } catch (_) {}
+      try {
+        await controller.setExposureMode(ExposureMode.auto);
+      } catch (_) {}
+      if (isStale()) return;
 
-      state = state.copyWith(
-        controller: _controller,
-        isInitializing: false,
-        isPermissionDenied: false,
-      );
+      state = CameraState(controller: controller);
     } on CameraException catch (e) {
-      state = state.copyWith(
-        isInitializing: false,
-        error: _friendlyError(e),
-      );
+      if (isStale()) return;
+      await _disposeController();
+      if (isStale()) return;
+      state = CameraState(error: _friendlyError(e));
     } catch (e) {
-      state = state.copyWith(
-        isInitializing: false,
-        error: e.toString(),
-      );
+      if (isStale()) return;
+      await _disposeController();
+      if (isStale()) return;
+      state = CameraState(error: e.toString());
     }
   }
 
-  /// Release the camera resources.
+  /// Release the camera resources (e.g. when the app is backgrounded).
   Future<void> releaseCamera() async {
-    await _controller?.dispose();
-    _controller = null;
-    state = const CameraState();
+    _session++;
+    // Clear the state first so nothing renders the controller while it is
+    // being disposed.
+    if (mounted) state = const CameraState();
+    await _disposeController();
   }
 
   /// Toggles the flash mode between torch and off.
   Future<void> toggleFlash() async {
-    if (_controller == null || !_controller!.value.isInitialized) return;
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
     try {
-      final currentMode = _controller!.value.flashMode;
-      final nextMode = currentMode == FlashMode.torch || currentMode == FlashMode.always 
-          ? FlashMode.off 
-          : FlashMode.torch;
-      await _controller!.setFlashMode(nextMode);
-      // We need to re-emit state to trigger UI update, but CameraController handles its own state
-      // We can just clone state to force a UI rebuild if needed.
-      state = state.copyWith();
+      final currentMode = controller.value.flashMode;
+      final nextMode =
+          currentMode == FlashMode.torch || currentMode == FlashMode.always
+              ? FlashMode.off
+              : FlashMode.torch;
+      await controller.setFlashMode(nextMode);
+      // CameraController keeps its own state; re-emit ours so the flash
+      // button rebuilds.
+      if (mounted) state = state.copyWith();
     } catch (e) {
       // ignore flash error
     }
@@ -140,6 +169,18 @@ class CameraNotifier extends StateNotifier<CameraState> {
 
   /// Open the device's app settings so the user can grant camera permission.
   Future<void> openSettings() => openAppSettings();
+
+  Future<void> _disposeController() async {
+    final old = _controller;
+    _controller = null;
+    if (old != null) await _safeDispose(old);
+  }
+
+  static Future<void> _safeDispose(CameraController controller) async {
+    try {
+      await controller.dispose();
+    } catch (_) {}
+  }
 
   String _friendlyError(CameraException e) {
     switch (e.code) {
@@ -154,13 +195,20 @@ class CameraNotifier extends StateNotifier<CameraState> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _session++;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) _safeDispose(controller);
     super.dispose();
   }
 }
 
-/// Global camera provider.
+/// Camera provider, scoped to the scanner screen.
+///
+/// Auto-disposed so the camera is released as soon as no screen uses it —
+/// previously the controller stayed open (camera indicator on, battery
+/// drain) for the rest of the app session after leaving the scanner.
 final cameraProvider =
-    StateNotifierProvider<CameraNotifier, CameraState>((ref) {
+    StateNotifierProvider.autoDispose<CameraNotifier, CameraState>((ref) {
   return CameraNotifier();
 });

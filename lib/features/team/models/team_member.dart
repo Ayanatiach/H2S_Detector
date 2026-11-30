@@ -46,7 +46,9 @@ class TeamMember {
       case ExposureStatus.warning:
         return 'WARN';
       case ExposureStatus.critical:
-        return 'ELEVATED';
+        // Was 'ELEVATED' — the app's label for the *warning* tier — which
+        // understated a ceiling breach.
+        return 'DANGER';
     }
   }
 }

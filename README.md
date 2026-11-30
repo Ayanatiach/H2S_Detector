@@ -158,7 +158,7 @@ Worker opens H₂S Detector app (any time during shift)
 
 #### Step 1 — Region of Interest (ROI) Extraction
 
-The camera frame is cropped to a centred **35% × 35%** rectangle. This ensures only the coloured reaction zone of the dosimeter strip contributes to the measurement — not the white strip border, wristband, or background.
+The camera frame is cropped to a centred square whose side is **20% of the frame's shorter edge**, centred on the scanner's calibrate point and contained within the on-screen targeting frame. This ensures only the coloured reaction zone of the dosimeter strip contributes to the measurement — not the white strip border, wristband, or background.
 
 #### Step 2 — Colour Space Conversion (sRGB → CIELAB)
 
@@ -200,7 +200,7 @@ The live camera scanner screen is the primary interface for taking readings.
 
 - **Live camera preview** — Full-screen rear camera feed rendered at native resolution
 - **Targeting reticle** — An animated overlay guides the worker to align the dosimeter strip within the measurement zone
-- **Real-time lighting analysis** — Every preview frame is assessed for luminance using BT.601 perceptual weighting; if lighting is insufficient a `⚠ LOW LIGHT` banner appears to prevent inaccurate readings
+- **Lighting analysis** — Each captured frame is assessed for luminance using BT.601 perceptual weighting; if lighting is insufficient the capture is rejected with a `⚠ LOW LIGHT` message to prevent inaccurate readings (including bad calibrations)
 - **One-tap capture** — A single "CAPTURE & ANALYZE" button triggers the entire vision pipeline
 - **Haptic feedback** — Medium-intensity vibration confirms capture on supported devices
 - **Calibration mode** — A secondary calibration flow allows scanning a clean (unexposed) dosimeter to set a device-specific baseline, correcting for camera colour temperature variations

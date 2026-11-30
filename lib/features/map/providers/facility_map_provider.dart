@@ -193,6 +193,20 @@ class FacilityMapNotifier extends StateNotifier<FacilityMapState> {
       ),
     ];
 
+    // Derive each badge's zone from the polygon it is actually inside. The
+    // current worker was hard-coded to zone_03 while positioned in zone_02,
+    // so tapping your own badge opened the wrong sector card.
+    String? zoneAt(LatLng point) {
+      for (final zone in zones) {
+        if (zone.containsPoint(point)) return zone.id;
+      }
+      return null;
+    }
+
+    const kowalskiPos = LatLng(29.7495, -95.3592);
+    const chenPos = LatLng(29.7492, -95.3572);
+    const davisPos = LatLng(29.7508, -95.3595);
+
     final badges = [
       WorkerMarkerData(
         badgeId: '#DOS-9418-H2S',
@@ -203,40 +217,40 @@ class FacilityMapNotifier extends StateNotifier<FacilityMapState> {
         status: currentStatus,
         isCurrentUser: true,
         lastSeen: DateTime.now(),
-        currentZoneId: 'zone_03',
+        currentZoneId: zoneAt(currentPos),
       ),
       WorkerMarkerData(
         badgeId: '#DOS-8831-H2S',
         workerName: 'T. Kowalski (Mech)',
-        position: const LatLng(29.7495, -95.3592),
+        position: kowalskiPos,
         deltaE: 11.2,
         estimatedPpm: 6.8,
         status: ExposureStatus.warning,
         isCurrentUser: false,
         lastSeen: DateTime.now().subtract(const Duration(minutes: 2)),
-        currentZoneId: 'zone_03',
+        currentZoneId: zoneAt(kowalskiPos),
       ),
       WorkerMarkerData(
         badgeId: '#DOS-1044-H2S',
         workerName: 'J. Chen (Safety Insp)',
-        position: const LatLng(29.7492, -95.3572),
+        position: chenPos,
         deltaE: 22.4,
         estimatedPpm: 21.0,
         status: ExposureStatus.critical,
         isCurrentUser: false,
         lastSeen: DateTime.now().subtract(const Duration(minutes: 1)),
-        currentZoneId: 'zone_04',
+        currentZoneId: zoneAt(chenPos),
       ),
       WorkerMarkerData(
         badgeId: '#DOS-5520-H2S',
         workerName: 'R. Davis (E&I)',
-        position: const LatLng(29.7508, -95.3595),
+        position: davisPos,
         deltaE: 3.1,
         estimatedPpm: 0.5,
         status: ExposureStatus.safe,
         isCurrentUser: false,
         lastSeen: DateTime.now().subtract(const Duration(minutes: 4)),
-        currentZoneId: 'zone_01',
+        currentZoneId: zoneAt(davisPos),
       ),
     ];
 

@@ -34,28 +34,35 @@ class ScannerScreen extends ConsumerStatefulWidget {
 }
 
 class _ScannerScreenState extends ConsumerState<ScannerScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _isCapturing = false;
   late bool _isCalibrationMode;
+
+  /// True while the camera is released because the app went to background.
+  bool _releasedForBackground = false;
 
   // ── Zoom state ───────────────────────────────────────────────────────────
   double _minZoom = 1.0;
   double _maxZoom = 1.0;
   double _currentZoom = 1.0;
   double _baseZoom = 1.0;
-  bool _zoomInitialized = false;
+
+  /// Controller the zoom range was read from. Re-read whenever the camera is
+  /// re-initialised (e.g. after returning from background), since the new
+  /// controller starts at its minimum zoom again.
+  CameraController? _zoomController;
 
   Future<void> _checkAndInitZoom(CameraController controller) async {
-    if (_zoomInitialized) return;
+    if (identical(_zoomController, controller)) return;
+    _zoomController = controller;
     try {
       final minZ = await controller.getMinZoomLevel();
       final maxZ = await controller.getMaxZoomLevel();
-      if (mounted) {
+      if (mounted && identical(_zoomController, controller)) {
         setState(() {
           _minZoom = minZ;
           _maxZoom = math.max(minZ, math.min(maxZ, 8.0));
           _currentZoom = minZ;
-          _zoomInitialized = true;
         });
       }
     } catch (_) {}
@@ -79,6 +86,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   void initState() {
     super.initState();
     _isCalibrationMode = widget.isCalibrationMode;
+    WidgetsBinding.instance.addObserver(this);
 
     // Lock to portrait for accurate dosimeter framing
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -100,9 +108,47 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   @override
   void dispose() {
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    WidgetsBinding.instance.removeObserver(this);
+    // Restore the app-wide portrait lock from main.dart. This used to pass
+    // DeviceOrientation.values, which unlocked landscape for the whole app
+    // after the first visit to the scanner.
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
     _fabPulse.dispose();
+    // The camera itself is released by the auto-disposing cameraProvider.
     super.dispose();
+  }
+
+  /// The camera plugin requires releasing the controller when the app goes
+  /// inactive and re-creating it on resume; otherwise the preview freezes or
+  /// errors after returning from background.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    final camState = ref.read(cameraProvider);
+    if (lifecycle == AppLifecycleState.inactive ||
+        lifecycle == AppLifecycleState.paused) {
+      // Only release a running camera — the system permission prompt also
+      // makes the app inactive while initialisation is still in progress.
+      if (camState.isReady) {
+        _releasedForBackground = true;
+        ref.read(cameraProvider.notifier).releaseCamera();
+      }
+    } else if (lifecycle == AppLifecycleState.resumed &&
+        _releasedForBackground) {
+      _releasedForBackground = false;
+      ref.read(cameraProvider.notifier).initialize();
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: GoogleFonts.inter(color: Colors.white)),
+        backgroundColor: AppColors.critical,
+      ),
+    );
   }
 
   // ── Capture & Analyze ────────────────────────────────────────────────────
@@ -113,6 +159,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
     // Check if calibration has occurred before capturing an exposure reading
     if (!_isCalibrationMode) {
+      // Enforce the 12-hour shift expiry even if the app has stayed open
+      // since calibrating (it was only checked at app start).
+      await ref.read(baselineProvider.notifier).expireIfStale();
+      if (!mounted) return;
       final baseline = ref.read(baselineProvider);
       if (!baseline.isCalibrated) {
         final shouldCalibrate = await showCalibrationRequiredDialog(context);
@@ -126,79 +176,82 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     setState(() => _isCapturing = true);
     HapticFeedback.mediumImpact();
 
+    // Read everything from `ref` up front — the widget may be disposed while
+    // the capture is in flight.
+    final scanNotifier = ref.read(scanProvider.notifier);
+    final baselineNotifier = ref.read(baselineProvider.notifier);
+    final baseline = ref.read(baselineProvider);
+    final isCalibrationCapture = _isCalibrationMode;
+
     try {
       final controller = camState.controller!;
       final file = await controller.takePicture();
 
-      if (_isCalibrationMode) {
-        // ── Calibration path: store the LAB of the clean strip as the new baseline
-        await ref.read(scanProvider.notifier).analyzeCapture(
-              file,
-              // Compare against pure-white so we get absolute LAB values back
-              baselineL: 100.0,
-              baselineA: 0.0,
-              baselineB: 0.0,
-            );
-
-        if (mounted) {
-          setState(() => _isCapturing = false);
-          final scanState = ref.read(scanProvider);
-          final reading = scanState.latestResult;
-          if (reading != null) {
-            // Persist the scanned strip's own LAB as the new baseline
-            await ref.read(baselineProvider.notifier).setBaseline(
-                  reading.labL,
-                  reading.labA,
-                  reading.labB,
-                );
-            if (mounted) {
-              setState(() => _isCalibrationMode = false);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Calibration complete  •  L*=${reading.labL.toStringAsFixed(1)}  '
-                    'a*=${reading.labA.toStringAsFixed(1)}  '
-                    'b*=${reading.labB.toStringAsFixed(1)}',
-                    style: GoogleFonts.jetBrainsMono(
-                        color: Colors.white, fontSize: 12),
-                  ),
-                  backgroundColor: KineticColors.emeraldSafe,
-                  duration: const Duration(seconds: 4),
-                ),
-              );
-            }
-          }
-        }
+      if (isCalibrationCapture) {
+        // ── Calibration path: compare against pure white so we get the
+        //    strip's absolute LAB values back.
+        await scanNotifier.analyzeCapture(
+          file,
+          baselineL: 100.0,
+          baselineA: 0.0,
+          baselineB: 0.0,
+        );
       } else {
         // ── Normal scan path: compare against stored baseline
-        final baseline = ref.read(baselineProvider);
-        await ref.read(scanProvider.notifier).analyzeCapture(
-              file,
-              baselineL: baseline.l,
-              baselineA: baseline.a,
-              baselineB: baseline.b,
-            );
+        await scanNotifier.analyzeCapture(
+          file,
+          baselineL: baseline.l,
+          baselineA: baseline.a,
+          baselineB: baseline.b,
+        );
+      }
 
-        if (mounted) {
-          setState(() => _isCapturing = false);
-          final scanState = ref.read(scanProvider);
-          if (scanState.latestResult != null) {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ScanResultScreen()),
-            );
-          }
-        }
+      if (!mounted) return;
+      setState(() => _isCapturing = false);
+
+      final scanState = ref.read(scanProvider);
+      final reading = scanState.latestResult;
+      if (reading == null) {
+        // Analysis failed (e.g. low light). Previously this was silent — and
+        // a stale earlier result could be shown or stored instead.
+        _showError(scanState.error ?? AppStrings.errorAnalysis);
+        return;
+      }
+
+      if (isCalibrationCapture) {
+        // Persist the scanned strip's own LAB as the new baseline
+        await baselineNotifier.setBaseline(
+          reading.labL,
+          reading.labA,
+          reading.labB,
+        );
+        // A calibration capture is not an exposure reading — don't leave it
+        // behind as the "latest result".
+        scanNotifier.clearResult();
+        if (!mounted) return;
+        setState(() => _isCalibrationMode = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Calibration complete  •  L*=${reading.labL.toStringAsFixed(1)}  '
+              'a*=${reading.labA.toStringAsFixed(1)}  '
+              'b*=${reading.labB.toStringAsFixed(1)}',
+              style: GoogleFonts.jetBrainsMono(
+                  color: Colors.white, fontSize: 12),
+            ),
+            backgroundColor: KineticColors.emeraldSafe,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ScanResultScreen()),
+        );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isCapturing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppStrings.errorAnalysis,
-                style: GoogleFonts.inter(color: Colors.white)),
-            backgroundColor: AppColors.critical,
-          ),
-        );
+        _showError(AppStrings.errorAnalysis);
       }
     }
   }
@@ -264,8 +317,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     _checkAndInitZoom(controller);
 
     final size = MediaQuery.of(context).size;
+    // Landscape-oriented preview ratio (e.g. 4:3 → 1.333). In portrait the
+    // preview is `width` wide and `width * cameraRatio` tall.
     final cameraRatio = controller.value.aspectRatio;
-    final screenRatio = size.height / size.width;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -283,10 +337,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           alignment: Alignment.center,
           child: FittedBox(
             fit: BoxFit.cover,
+            // Give the preview its natural aspect ratio and let BoxFit.cover
+            // scale it up to fill the screen. Sizing it to the screen ratio
+            // instead (as before) forced tight constraints on CameraPreview
+            // and stretched the image vertically on modern tall phones.
             child: SizedBox(
               width: size.width,
-              height: size.width *
-                  (screenRatio > cameraRatio ? screenRatio : cameraRatio),
+              height: size.width * cameraRatio,
               child: CameraPreview(controller),
             ),
           ),
@@ -775,7 +832,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   Widget _buildZoomChip(double level, String label) {
     final isSelected = (_currentZoom - level).abs() < 0.15;
-    final activeColor = widget.isCalibrationMode
+    // Follow the live mode, not the mode the screen was opened with.
+    final activeColor = _isCalibrationMode
         ? AppColors.warning
         : AppColors.reticle;
 

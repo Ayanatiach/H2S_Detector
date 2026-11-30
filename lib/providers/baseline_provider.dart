@@ -23,8 +23,19 @@ class BaselineState {
   /// Timestamp when calibration was performed.
   final DateTime? calibratedAt;
 
+  /// How long a calibration stays valid (one shift / one badge).
+  static const Duration shiftValidity = Duration(hours: 12);
+
   /// Backwards compatibility: true when not calibrated
   bool get isDefault => !isCalibrated;
+
+  /// True when the calibration is older than [shiftValidity].
+  bool get isExpired {
+    final at = calibratedAt;
+    return isCalibrated &&
+        at != null &&
+        DateTime.now().difference(at) >= shiftValidity;
+  }
 
   BaselineState copyWith({
     double? l,
@@ -52,8 +63,19 @@ class BaselineNotifier extends StateNotifier<BaselineState> {
   static const String prefCalibratedKey = 'dosimeter_calibrated_v2';
   static const String prefCalibratedAtKey = 'dosimeter_calibrated_at_v2';
 
+  /// Set once the user calibrates or resets, so a slow initial [_load] can't
+  /// overwrite a newer in-memory baseline.
+  bool _changedSinceLoad = false;
+
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      return; // No storage available — stay uncalibrated.
+    }
+    if (!mounted || _changedSinceLoad) return;
+
     final isCalibrated = prefs.getBool(prefCalibratedKey) ?? false;
     final l = prefs.getDouble(AppStrings.prefBaselineL);
     final a = prefs.getDouble(AppStrings.prefBaselineA);
@@ -65,7 +87,8 @@ class BaselineNotifier extends StateNotifier<BaselineState> {
     // In addition, if older than 12 hours, the shift session has expired.
     if (isCalibrated && l != null && a != null && b != null) {
       if (calibratedAt != null &&
-          DateTime.now().difference(calibratedAt).inHours >= 12) {
+          DateTime.now().difference(calibratedAt) >=
+              BaselineState.shiftValidity) {
         // Shift expired; require fresh calibration for the new badge
         await resetCalibration();
         return;
@@ -84,6 +107,7 @@ class BaselineNotifier extends StateNotifier<BaselineState> {
 
   /// Persist a new calibration baseline from a clean dosimeter scan.
   Future<void> setBaseline(double l, double a, double b) async {
+    _changedSinceLoad = true;
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     await prefs.setDouble(AppStrings.prefBaselineL, l);
@@ -102,13 +126,25 @@ class BaselineNotifier extends StateNotifier<BaselineState> {
 
   /// Reset to uncalibrated status so worker must calibrate before taking readings.
   Future<void> resetCalibration() async {
+    _changedSinceLoad = true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(AppStrings.prefBaselineL);
     await prefs.remove(AppStrings.prefBaselineA);
     await prefs.remove(AppStrings.prefBaselineB);
     await prefs.remove(prefCalibratedKey);
     await prefs.remove(prefCalibratedAtKey);
-    state = const BaselineState(isCalibrated: false);
+    if (mounted) state = const BaselineState(isCalibrated: false);
+  }
+
+  /// Resets the calibration if it is older than [BaselineState.shiftValidity].
+  ///
+  /// The expiry used to be checked only when the app started, so a phone that
+  /// kept the app open across shifts kept using the old baseline. Returns true
+  /// if the calibration was reset.
+  Future<bool> expireIfStale() async {
+    if (!state.isExpired) return false;
+    await resetCalibration();
+    return true;
   }
 
   /// Legacy alias

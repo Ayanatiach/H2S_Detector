@@ -230,5 +230,5 @@ class _ArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArcPainter old) =>
-      old.value != value || old.color != color;
+      old.value != value || old.color != color || old.maxValue != maxValue;
 }

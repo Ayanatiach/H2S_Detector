@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/constants/app_strings.dart';
+import 'providers/sync_provider.dart';
 import 'providers/worker_provider.dart';
 
 Future<void> main() async {
@@ -33,12 +34,20 @@ Future<void> main() async {
     debugPrint('⚠️  Supabase init failed (offline mode): $e');
   }
 
+  final container = ProviderContainer(
+    overrides: [
+      // Inject the resolved worker ID into the provider tree
+      workerIdProvider.overrideWithValue(workerId),
+    ],
+  );
+
+  // Start the sync engine now (not lazily on the first save) so readings
+  // queued in a previous session upload as soon as a connection exists.
+  container.read(syncProvider);
+
   runApp(
-    ProviderScope(
-      overrides: [
-        // Inject the resolved worker ID into the provider tree
-        workerIdProvider.overrideWithValue(workerId),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const H2sDetectorApp(),
     ),
   );
