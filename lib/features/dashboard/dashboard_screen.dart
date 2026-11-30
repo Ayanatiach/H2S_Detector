@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -15,7 +15,6 @@ import '../map/views/facility_map.dart';
 import 'status_header_card.dart';
 import 'exposure_chart_card.dart';
 import 'sync_status_indicator.dart';
-
 
 /// Main safety dashboard — the app's home screen.
 ///
@@ -207,9 +206,7 @@ class _CalibrationStatusBanner extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isCalibrated
-                      ? 'STRIP CALIBRATED'
-                      : 'CALIBRATION REQUIRED',
+                  isCalibrated ? 'STRIP CALIBRATED' : 'CALIBRATION REQUIRED',
                   style: GoogleFonts.jetBrainsMono(
                     color: isCalibrated ? AppColors.safe : AppColors.warning,
                     fontSize: 11,
@@ -273,8 +270,7 @@ class _CalibrationStatusBanner extends ConsumerWidget {
                 );
               },
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.warning.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(6),
@@ -388,16 +384,16 @@ class _ActionBar extends ConsumerWidget {
         title: Row(
           children: [
             Icon(
-              isCalibrated
-                  ? Icons.check_circle_rounded
-                  : Icons.tune_rounded,
+              isCalibrated ? Icons.check_circle_rounded : Icons.tune_rounded,
               color: isCalibrated ? AppColors.safe : AppColors.warning,
               size: 20,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                isCalibrated ? 'CALIBRATION STATUS' : AppStrings.calibrationTitle,
+                isCalibrated
+                    ? 'CALIBRATION STATUS'
+                    : AppStrings.calibrationTitle,
                 style: GoogleFonts.jetBrainsMono(
                     color: AppColors.textPrimary,
                     fontSize: 14,
@@ -548,7 +544,8 @@ class _ReadingListTile extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                    color: reading.status.color.withValues(alpha: 0.4), blurRadius: 6)
+                    color: reading.status.color.withValues(alpha: 0.4),
+                    blurRadius: 6)
               ],
             ),
           ),
@@ -758,8 +755,7 @@ class _SessionStatsBar extends ConsumerWidget {
               ),
               // Health label pill
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: barColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),
@@ -842,7 +838,7 @@ class _SessionStatsBar extends ConsumerWidget {
           if (stats.total > 0) ...[
             const SizedBox(height: 6),
             Text(
-              '${stats.total} reading${stats.total == 1 ? '' : 's'} this shift  •  '  
+              '${stats.total} reading${stats.total == 1 ? '' : 's'} this shift  •  '
               'Peak ${stats.peakPpm.toStringAsFixed(1)} ppm  •  '
               'OSHA PEL score ${stats.oshaPelScore.toStringAsFixed(0)}%',
               style: GoogleFonts.inter(

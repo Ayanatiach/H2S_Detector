@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/constants/app_colors.dart';
 
 /// Represents the OSHA-mapped exposure severity derived from ΔE computation.

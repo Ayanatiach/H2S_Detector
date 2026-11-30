@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -16,9 +16,21 @@ class SyncStatusIndicator extends ConsumerWidget {
     final isOnline = ref.watch(isOnlineProvider);
 
     final (color, icon, label) = switch (syncState.status) {
-      SyncStatus.syncing => (AppColors.accent, Icons.sync_rounded, AppStrings.syncStatusSyncing),
-      SyncStatus.success => (AppColors.safe, Icons.cloud_done_rounded, AppStrings.syncStatusOnline),
-      SyncStatus.failed => (AppColors.critical, Icons.cloud_off_rounded, AppStrings.errorSyncFailed),
+      SyncStatus.syncing => (
+          AppColors.accent,
+          Icons.sync_rounded,
+          AppStrings.syncStatusSyncing
+        ),
+      SyncStatus.success => (
+          AppColors.safe,
+          Icons.cloud_done_rounded,
+          AppStrings.syncStatusOnline
+        ),
+      SyncStatus.failed => (
+          AppColors.critical,
+          Icons.cloud_off_rounded,
+          AppStrings.errorSyncFailed
+        ),
       SyncStatus.offline => (
           AppColors.warning,
           Icons.wifi_off_rounded,
@@ -27,8 +39,16 @@ class SyncStatusIndicator extends ConsumerWidget {
               : AppStrings.syncStatusOffline
         ),
       _ => isOnline
-          ? (AppColors.safe, Icons.cloud_done_rounded, AppStrings.syncStatusOnline)
-          : (AppColors.warning, Icons.wifi_off_rounded, AppStrings.syncStatusOffline),
+          ? (
+              AppColors.safe,
+              Icons.cloud_done_rounded,
+              AppStrings.syncStatusOnline
+            )
+          : (
+              AppColors.warning,
+              Icons.wifi_off_rounded,
+              AppStrings.syncStatusOffline
+            ),
     };
 
     return AnimatedContainer(

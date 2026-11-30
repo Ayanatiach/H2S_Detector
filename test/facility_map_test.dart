@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
@@ -15,7 +15,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('FacilityZone Model & Geometry Tests', () {
-    test('Calculates percentAboveThreshold accurately against OSHA 10 ppm PEL', () {
+    test('Calculates percentAboveThreshold accurately against OSHA 10 ppm PEL',
+        () {
       const elevatedZone = FacilityZone(
         id: 'zone_03',
         name: 'ZONE 03: AUX TURBINE',
@@ -39,7 +40,9 @@ void main() {
       expect(safeZone.percentAboveThreshold, 0.0);
     });
 
-    test('Ray-casting containsPoint correctly identifies points inside and outside polygon', () {
+    test(
+        'Ray-casting containsPoint correctly identifies points inside and outside polygon',
+        () {
       const zone = FacilityZone(
         id: 'zone_01',
         name: 'ZONE 01: TEST',
@@ -75,7 +78,8 @@ void main() {
       expect(state.zones.any((z) => z.id == 'zone_03'), isTrue);
       expect(state.zones.any((z) => z.id == 'zone_04'), isTrue);
       expect(state.workerBadges.isNotEmpty, isTrue);
-      expect(state.workerBadges.any((b) => b.badgeId == '#DOS-9418-H2S'), isTrue);
+      expect(
+          state.workerBadges.any((b) => b.badgeId == '#DOS-9418-H2S'), isTrue);
       expect(state.telemetry.movementHistory.isNotEmpty, isTrue);
     });
 
@@ -86,7 +90,10 @@ void main() {
       addTearDown(container.dispose);
 
       final notifier = container.read(facilityMapProvider.notifier);
-      final zone04 = container.read(facilityMapProvider).zones.firstWhere((z) => z.id == 'zone_04');
+      final zone04 = container
+          .read(facilityMapProvider)
+          .zones
+          .firstWhere((z) => z.id == 'zone_04');
 
       notifier.selectZone(zone04);
       expect(container.read(facilityMapProvider).selectedZone?.id, 'zone_04');
@@ -95,7 +102,8 @@ void main() {
       expect(container.read(facilityMapProvider).selectedZone, isNull);
     });
 
-    test('requestSectorEvacuation triggers critical alert and evacuation state', () {
+    test('requestSectorEvacuation triggers critical alert and evacuation state',
+        () {
       final container = ProviderContainer(
         overrides: [workerIdProvider.overrideWithValue('TEST-WRK-01')],
       );
@@ -107,13 +115,16 @@ void main() {
       final state = container.read(facilityMapProvider);
       expect(state.isEvacuationRequested, isTrue);
       expect(state.evacuatedZoneId, 'zone_03');
-      expect(state.zones.firstWhere((z) => z.id == 'zone_03').status, ExposureStatus.critical);
+      expect(state.zones.firstWhere((z) => z.id == 'zone_03').status,
+          ExposureStatus.critical);
       expect(state.telemetry.isComplianceWarning, isTrue);
     });
   });
 
   group('Facility Map UI Widget Tests', () {
-    testWidgets('DoseAdvisoryCard renders GPS status, dose rate, and OSHA compliance', (tester) async {
+    testWidgets(
+        'DoseAdvisoryCard renders GPS status, dose rate, and OSHA compliance',
+        (tester) async {
       final telemetry = TelemetryState(
         gpsStatus: 'RTK INDUSTRIAL LOCK (±0.4m)',
         activeDoseRatePpmHour: 1.85,
@@ -147,7 +158,9 @@ void main() {
       expect(backPressed, isTrue);
     });
 
-    testWidgets('ZoneBottomSheet displays header, metric cards, scrubber flow, and evacuation CTA', (tester) async {
+    testWidgets(
+        'ZoneBottomSheet displays header, metric cards, scrubber flow, and evacuation CTA',
+        (tester) async {
       const zone = FacilityZone(
         id: 'zone_03',
         name: 'ZONE 03: AUX TURBINE',
@@ -201,7 +214,9 @@ void main() {
       expect(evacuationTriggered, isTrue);
     });
 
-    testWidgets('ZoneBottomSheet collapses and expands smoothly via toggle and triggers onClose', (tester) async {
+    testWidgets(
+        'ZoneBottomSheet collapses and expands smoothly via toggle and triggers onClose',
+        (tester) async {
       const zone = FacilityZone(
         id: 'zone_03',
         name: 'ZONE 03: AUX TURBINE',

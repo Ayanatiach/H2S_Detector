@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -62,14 +62,11 @@ class H2sDetectorApp extends ConsumerWidget {
       ),
       textTheme: GoogleFonts.interTextTheme(base.textTheme).copyWith(
         displayLarge: GoogleFonts.barlowCondensed(
-            color: KineticColors.darkTextPrimary,
-            fontWeight: FontWeight.w900),
+            color: KineticColors.darkTextPrimary, fontWeight: FontWeight.w900),
         headlineLarge: GoogleFonts.barlowCondensed(
-            color: KineticColors.darkTextPrimary,
-            fontWeight: FontWeight.w800),
+            color: KineticColors.darkTextPrimary, fontWeight: FontWeight.w800),
         headlineMedium: GoogleFonts.barlowCondensed(
-            color: KineticColors.darkTextPrimary,
-            fontWeight: FontWeight.w700),
+            color: KineticColors.darkTextPrimary, fontWeight: FontWeight.w700),
         labelLarge: GoogleFonts.jetBrainsMono(
             color: KineticColors.darkTextPrimary, letterSpacing: 1.5),
         bodyLarge: GoogleFonts.inter(color: KineticColors.darkTextPrimary),
@@ -85,8 +82,7 @@ class H2sDetectorApp extends ConsumerWidget {
           fontWeight: FontWeight.w800,
           letterSpacing: 1.5,
         ),
-        iconTheme:
-            const IconThemeData(color: KineticColors.darkTextPrimary),
+        iconTheme: const IconThemeData(color: KineticColors.darkTextPrimary),
         systemOverlayStyle: SystemUiOverlayStyle.light,
       ),
       cardTheme: CardThemeData(
@@ -107,8 +103,7 @@ class H2sDetectorApp extends ConsumerWidget {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: KineticColors.darkCard,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         elevation: 0,
       ),
       dividerTheme: const DividerThemeData(
@@ -134,19 +129,15 @@ class H2sDetectorApp extends ConsumerWidget {
       ),
       textTheme: GoogleFonts.interTextTheme(base.textTheme).copyWith(
         displayLarge: GoogleFonts.barlowCondensed(
-            color: KineticColors.lightTextPrimary,
-            fontWeight: FontWeight.w900),
+            color: KineticColors.lightTextPrimary, fontWeight: FontWeight.w900),
         headlineLarge: GoogleFonts.barlowCondensed(
-            color: KineticColors.lightTextPrimary,
-            fontWeight: FontWeight.w800),
+            color: KineticColors.lightTextPrimary, fontWeight: FontWeight.w800),
         headlineMedium: GoogleFonts.barlowCondensed(
-            color: KineticColors.lightTextPrimary,
-            fontWeight: FontWeight.w700),
+            color: KineticColors.lightTextPrimary, fontWeight: FontWeight.w700),
         labelLarge: GoogleFonts.jetBrainsMono(
             color: KineticColors.lightTextPrimary, letterSpacing: 1.5),
         bodyLarge: GoogleFonts.inter(color: KineticColors.lightTextPrimary),
-        bodyMedium:
-            GoogleFonts.inter(color: KineticColors.lightTextSecondary),
+        bodyMedium: GoogleFonts.inter(color: KineticColors.lightTextSecondary),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: KineticColors.lightCanvas,
@@ -158,8 +149,7 @@ class H2sDetectorApp extends ConsumerWidget {
           fontWeight: FontWeight.w800,
           letterSpacing: 1.5,
         ),
-        iconTheme:
-            const IconThemeData(color: KineticColors.lightTextPrimary),
+        iconTheme: const IconThemeData(color: KineticColors.lightTextPrimary),
         systemOverlayStyle: SystemUiOverlayStyle.dark,
       ),
       cardTheme: CardThemeData(
@@ -180,8 +170,7 @@ class H2sDetectorApp extends ConsumerWidget {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: KineticColors.lightCard,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         elevation: 0,
       ),
       dividerTheme: const DividerThemeData(
@@ -191,4 +180,3 @@ class H2sDetectorApp extends ConsumerWidget {
     );
   }
 }
-

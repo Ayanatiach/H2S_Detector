@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/exposure_thresholds.dart';
@@ -157,7 +157,7 @@ class _ArcPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (size.width / 2) - 14;
     const startAngle = math.pi * 0.75; // 135°
-    const sweepTotal = math.pi * 1.5;  // 270° total arc
+    const sweepTotal = math.pi * 1.5; // 270° total arc
 
     // Track (background arc)
     final trackPaint = Paint()

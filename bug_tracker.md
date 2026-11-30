@@ -4,7 +4,12 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 
 **Status legend:** ✅ Fixed in working tree · 🔶 Open, needs a product/backend decision · 🔍 Needs on-device verification
 
-> ⚠️ **Not yet compiled or tested.** No Flutter SDK is installed on the audit machine, so none of the fixes below have been run through `flutter analyze` or `flutter test`. Run both, and the [device checklist](#verification-checklist), before merging.
+> ✅ **Compiled and tested** on 2026-11-30 with Flutter 3.50.1 / Dart 3.14.0:
+> - `flutter analyze`: 0 errors, 0 warnings. The 32 infos are all the framework-wide `package:flutter/material.dart is deprecated` notice (Flutter ≥ 3.47), not caused by these fixes.
+> - `flutter test`: 40 passed, 1 skipped (the opt-in live Supabase test). Each test file also passes when run on its own.
+> - `flutter build ios --simulator --debug`: builds.
+>
+> **Not covered:** an Android build (no Android SDK on the audit machine) and on-device behaviour. Use the [device checklist](#verification-checklist).
 
 ## Summary
 
@@ -34,6 +39,7 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 | [BUG-022](#bug-022) | Low | Math | `deltaEFromPpm` is non-monotonic between 0.9 and 1.0 ppm | ✅ |
 | [BUG-023](#bug-023) | Low | UI | ΔE gauge doesn't repaint when its scale changes | ✅ |
 | [BUG-024](#bug-024) | Low | Calibration | Baseline load can crash without storage or overwrite a fresh calibration | ✅ |
+| [BUG-025](#bug-025) | Medium | Tests | Calibration widget tests hang 10 min unless another group runs first | ✅ |
 | [OPEN-01](#open-01) | Critical | Map | "BROADCAST ORDER" evacuation alerts nobody | 🔶 |
 | [OPEN-02](#open-02) | High | Map / Team / LOGS | Simulated data is presented as live telemetry | 🔶 |
 | [OPEN-03](#open-03) | High | Backend | No auth; RLS setup in README is incomplete | 🔶 |
@@ -229,6 +235,13 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 - **Problem:** `_load()` threw if `SharedPreferences` was unavailable. A slow load could also overwrite a calibration made moments earlier.
 - **Fix:** Load errors are caught, and the load is skipped once the user has calibrated or reset.
 
+### BUG-025
+**Calibration widget tests depend on test order** · Medium · ✅
+
+- **Where:** [test/app_functional_test.dart](test/app_functional_test.dart), group 5
+- **Problem:** Group 5 never installed a `SharedPreferences` mock; it relied on group 3 having done so earlier in the same run. Running group 5 on its own (e.g. `--plain-name`, or an IDE "run test") made "Calibrated worker sees calibrated status…" wait on `SharedPreferences` until the 10-minute test timeout.
+- **Fix:** Group 5 sets fresh in-memory prefs in `setUp`. Verified: group 5 alone now passes in under a second.
+
 ---
 
 ## Open — needs a decision
@@ -327,6 +340,7 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 **`permission_handler` on iOS** · High · 🔍
 
 - **Problem:** `permission_handler` needs its permission macros (`PERMISSION_CAMERA=1`, `PERMISSION_LOCATION=1`) enabled for iOS builds, or `Permission.camera.request()` reports denied and the scanner never opens. This project builds iOS through Swift Package Manager and has no Podfile in the repo.
+- **Status:** the iOS simulator build succeeds through Swift Package Manager without CocoaPods, so the plugin compiles. Whether the permission *prompt* works can only be checked at runtime.
 - **Verify:** run on a real iPhone. If the camera reports "permanently denied" without ever prompting, configure the macros.
 
 ### OPEN-15
@@ -349,9 +363,10 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 
 ## Verification checklist
 
-1. `flutter analyze`: should be clean apart from any pre-existing infos.
-2. `flutter test`: the live Supabase group should be reported as *skipped*.
-3. On an Android phone **and** an iPhone:
+1. ✅ `flutter analyze`: no errors or warnings.
+2. ✅ `flutter test`: 40 passed; the live Supabase group is reported as *skipped*.
+3. ⬜ `flutter build apk`: not yet run (needs an Android SDK).
+4. ⬜ On an Android phone **and** an iPhone:
    - First launch with no scans: LOGS shows `--` / "NO READING". The location prompt still appears (OPEN-08).
    - Calibrate in a dark room: rejected with LOW LIGHT. Calibrate in good light: snackbar shows L*a*b*.
    - Scan: the preview is not stretched; the strip on the calibrate point is what gets measured; the UI stays responsive while processing.

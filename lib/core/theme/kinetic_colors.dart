@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Kinetic Hazard Protocol Color Palette.
 ///
@@ -38,8 +38,10 @@ class KineticColors {
   static const Color darkCardAlt = Color(0xFF252427);
   static const Color darkSurfaceContainer = Color(0xFF201F21);
   static const Color darkSurfaceHigh = Color(0xFF2A2A2C);
-  static const Color darkBorder = Color(0x1FFFFFFF); // rgba(255, 255, 255, 0.12)
-  static const Color darkBorderSubtle = Color(0x14FFFFFF); // rgba(255, 255, 255, 0.08)
+  static const Color darkBorder =
+      Color(0x1FFFFFFF); // rgba(255, 255, 255, 0.12)
+  static const Color darkBorderSubtle =
+      Color(0x14FFFFFF); // rgba(255, 255, 255, 0.08)
   static const Color darkTextPrimary = Color(0xFFE5E1E4);
   static const Color darkTextSecondary = Color(0xFF9CA3AF);
   static const Color darkTextMuted = Color(0xFF6B7280);
@@ -52,7 +54,8 @@ class KineticColors {
   static const Color lightSurfaceContainer = Color(0xFFF1F5F9);
   static const Color lightSurfaceHigh = Color(0xFFE2E8F0);
   static const Color lightBorder = Color(0x33000000); // rgba(0, 0, 0, 0.12)
-  static const Color lightBorderSubtle = Color(0x14000000); // rgba(0, 0, 0, 0.08)
+  static const Color lightBorderSubtle =
+      Color(0x14000000); // rgba(0, 0, 0, 0.08)
   static const Color lightTextPrimary = Color(0xFF111827);
   static const Color lightTextSecondary = Color(0xFF4B5563);
   static const Color lightTextMuted = Color(0xFF6B7280);

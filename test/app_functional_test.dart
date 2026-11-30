@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -55,7 +55,8 @@ void main() {
       expect(result.alert, kAlertWarning);
     });
 
-    test('Severely exposed strip (dark charcoal/black) produces DANGER alert', () {
+    test('Severely exposed strip (dark charcoal/black) produces DANGER alert',
+        () {
       final image = img.Image(width: 80, height: 80);
       img.fill(image, color: img.ColorRgb8(35, 30, 25));
       final bytes = Uint8List.fromList(img.encodeJpg(image));
@@ -69,17 +70,21 @@ void main() {
 
     test('calculateExposure with Flutter Color produces consistent alerts', () {
       // Clean white: safe
-      final whiteResult = CIELabEngine.calculateExposureWithAlert(const Color(0xFFFFFFFF));
+      final whiteResult =
+          CIELabEngine.calculateExposureWithAlert(const Color(0xFFFFFFFF));
       expect(whiteResult.deltaE, closeTo(0.0, 0.5));
       expect(whiteResult.alert, kAlertSafe);
 
       // Warning color (intermediate lead sulfide precipitate)
-      final warningResult = CIELabEngine.calculateExposureWithAlert(const Color(0xFFEDE4D2));
+      final warningResult =
+          CIELabEngine.calculateExposureWithAlert(const Color(0xFFEDE4D2));
       expect(warningResult.alert, kAlertWarning);
-      expect(warningResult.deltaE, inInclusiveRange(kSafeMaxDeltaE, kWarningMaxDeltaE));
+      expect(warningResult.deltaE,
+          inInclusiveRange(kSafeMaxDeltaE, kWarningMaxDeltaE));
 
       // Danger color (dense lead sulfide precipitate)
-      final dangerResult = CIELabEngine.calculateExposureWithAlert(const Color(0xFF32281E));
+      final dangerResult =
+          CIELabEngine.calculateExposureWithAlert(const Color(0xFF32281E));
       expect(dangerResult.alert, kAlertDanger);
       expect(dangerResult.deltaE, greaterThanOrEqualTo(kWarningMaxDeltaE));
     });
@@ -93,7 +98,8 @@ void main() {
       final result = LightingAnalyzer.analyze(darkImage);
 
       expect(result.isTooLow, isTrue);
-      expect(result.estimatedLuminance, lessThan(ExposureThresholds.minAcceptableLuminance));
+      expect(result.estimatedLuminance,
+          lessThan(ExposureThresholds.minAcceptableLuminance));
       expect(result.brightnessPercent, lessThan(25.0));
     });
 
@@ -104,7 +110,8 @@ void main() {
       final result = LightingAnalyzer.analyze(brightImage);
 
       expect(result.isTooLow, isFalse);
-      expect(result.estimatedLuminance, greaterThan(ExposureThresholds.minAcceptableLuminance));
+      expect(result.estimatedLuminance,
+          greaterThan(ExposureThresholds.minAcceptableLuminance));
       expect(result.brightnessPercent, greaterThan(65.0));
     });
   });
@@ -184,7 +191,8 @@ void main() {
       service = SupabaseService(client);
     });
 
-    test('Live insertReading, fetchReadings, and upsert update to Supabase', () async {
+    test('Live insertReading, fetchReadings, and upsert update to Supabase',
+        () async {
       final reading = DosimeterReading(
         id: testReadingId,
         workerId: testWorkerId,
@@ -229,7 +237,8 @@ void main() {
         final secretKey = Platform.environment['SUPABASE_SECRET_KEY'];
         if (secretKey != null && secretKey.isNotEmpty) {
           await http.delete(
-            Uri.parse('${AppStrings.supabaseUrl}/rest/v1/${AppStrings.supabaseTable}?id=eq.$testReadingId'),
+            Uri.parse(
+                '${AppStrings.supabaseUrl}/rest/v1/${AppStrings.supabaseTable}?id=eq.$testReadingId'),
             headers: {
               'apikey': secretKey,
               'Authorization': 'Bearer $secretKey',
@@ -246,7 +255,14 @@ void main() {
           : 'Hits the live Supabase project; set RUN_LIVE_SUPABASE_TESTS=1 to run.');
 
   group('5. UI Virtual Widget Tests', () {
-    testWidgets('Dashboard renders populated reading and warning status card', (tester) async {
+    // Fresh in-memory prefs per test. Without this the calibration tests only
+    // passed when group 3 happened to run first and install the mock; run on
+    // their own, `setBaseline` waited on SharedPreferences until the 10-minute
+    // test timeout.
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('Dashboard renders populated reading and warning status card',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -295,7 +311,9 @@ void main() {
       expect(find.text(AppStrings.scanNewReading), findsOneWidget);
     });
 
-    testWidgets('ScanResultScreen renders complete gauge, LAB values, and OSHA notes', (tester) async {
+    testWidgets(
+        'ScanResultScreen renders complete gauge, LAB values, and OSHA notes',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -336,7 +354,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Screen title
-      expect(find.text(AppStrings.scanResultTitle.toUpperCase()), findsOneWidget);
+      expect(
+          find.text(AppStrings.scanResultTitle.toUpperCase()), findsOneWidget);
 
       // Danger / OSHA Ceiling breach badge
       expect(find.text('DANGER'), findsWidgets);
@@ -350,7 +369,9 @@ void main() {
       expect(find.text(AppStrings.discardReading), findsOneWidget);
     });
 
-    testWidgets('ExposureChartCard scales up dynamically to 90 ppm with peak callout badge and metric toggle', (tester) async {
+    testWidgets(
+        'ExposureChartCard scales up dynamically to 90 ppm with peak callout badge and metric toggle',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -432,7 +453,9 @@ void main() {
       expect(find.text('PEAK 46.0 ΔE'), findsOneWidget);
     });
 
-    testWidgets('Uncalibrated worker clicking scan reading triggers calibration prompt dialog with Back and Calibrate', (tester) async {
+    testWidgets(
+        'Uncalibrated worker clicking scan reading triggers calibration prompt dialog with Back and Calibrate',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -473,7 +496,9 @@ void main() {
       expect(find.text(AppStrings.appName.toUpperCase()), findsOneWidget);
     });
 
-    testWidgets('Calibrated worker sees calibrated status and can reset calibration', (tester) async {
+    testWidgets(
+        'Calibrated worker sees calibrated status and can reset calibration',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -518,7 +543,9 @@ void main() {
       expect(find.text('CALIBRATE'), findsWidgets);
     });
 
-    testWidgets('ScannerOverlay renders clean reticle without colored corner reference squares', (tester) async {
+    testWidgets(
+        'ScannerOverlay renders clean reticle without colored corner reference squares',
+        (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(

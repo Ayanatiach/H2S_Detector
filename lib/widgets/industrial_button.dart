@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/app_colors.dart';
 
@@ -171,7 +171,9 @@ class GhostButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: onPressed,
-      icon: icon != null ? Icon(icon, size: 18, color: color) : const SizedBox.shrink(),
+      icon: icon != null
+          ? Icon(icon, size: 18, color: color)
+          : const SizedBox.shrink(),
       label: Text(
         label,
         style: GoogleFonts.jetBrainsMono(

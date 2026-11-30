@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -138,7 +138,8 @@ class _ZoneBottomSheetState extends State<ZoneBottomSheet> {
                             _isExpanded
                                 ? Icons.keyboard_arrow_down_rounded
                                 : Icons.keyboard_arrow_up_rounded,
-                            color: AppColors.textSecondary.withValues(alpha: 0.6),
+                            color:
+                                AppColors.textSecondary.withValues(alpha: 0.6),
                             size: 16,
                           ),
                         ],
@@ -244,7 +245,8 @@ class _ZoneBottomSheetState extends State<ZoneBottomSheet> {
                         color: AppColors.textSecondary,
                         size: 20,
                       ),
-                      tooltip: _isExpanded ? 'Collapse Sheet' : 'Expand Details',
+                      tooltip:
+                          _isExpanded ? 'Collapse Sheet' : 'Expand Details',
                       onPressed: () => _toggleExpanded(),
                     ),
 
@@ -398,8 +400,8 @@ class _ZoneBottomSheetState extends State<ZoneBottomSheet> {
                                   backgroundColor: AppColors.critical,
                                   foregroundColor: Colors.white,
                                   elevation: 4,
-                                  shadowColor: AppColors.critical
-                                      .withValues(alpha: 0.5),
+                                  shadowColor:
+                                      AppColors.critical.withValues(alpha: 0.5),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                     side: const BorderSide(

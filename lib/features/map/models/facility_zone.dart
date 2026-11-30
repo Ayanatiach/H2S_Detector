@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../models/exposure_status.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -76,7 +76,8 @@ class FacilityZone {
           (point.latitude <
               (polygonPoints[j].latitude - polygonPoints[i].latitude) *
                       (point.longitude - polygonPoints[i].longitude) /
-                      (polygonPoints[j].longitude - polygonPoints[i].longitude) +
+                      (polygonPoints[j].longitude -
+                          polygonPoints[i].longitude) +
                   polygonPoints[i].latitude)) {
         inside = !inside;
       }

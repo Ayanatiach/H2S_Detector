@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -59,7 +59,8 @@ class KineticTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: KineticColors.darkBorderSubtle, width: 1),
+          side:
+              const BorderSide(color: KineticColors.darkBorderSubtle, width: 1),
         ),
       ),
       dividerTheme: const DividerThemeData(
@@ -124,7 +125,8 @@ class KineticTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: KineticColors.lightBorderSubtle, width: 1),
+          side: const BorderSide(
+              color: KineticColors.lightBorderSubtle, width: 1),
         ),
       ),
       dividerTheme: const DividerThemeData(

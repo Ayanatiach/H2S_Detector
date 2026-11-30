@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -18,8 +18,9 @@ class TeamSafetyScreen extends ConsumerWidget {
     final teamNotifier = ref.read(teamProvider.notifier);
 
     final cardBg = isDark ? KineticColors.darkCard : KineticColors.lightCard;
-    final borderCol =
-        isDark ? KineticColors.darkBorderSubtle : KineticColors.lightBorderSubtle;
+    final borderCol = isDark
+        ? KineticColors.darkBorderSubtle
+        : KineticColors.lightBorderSubtle;
     final textCol =
         isDark ? KineticColors.darkTextPrimary : KineticColors.lightTextPrimary;
     final secondaryText = isDark
@@ -34,7 +35,8 @@ class TeamSafetyScreen extends ConsumerWidget {
             // ── Top Header & RAD-NET Status ─────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -82,8 +84,9 @@ class TeamSafetyScreen extends ConsumerWidget {
                         Row(
                           children: [
                             IconButton(
-                              onPressed: () =>
-                                  ref.read(themeModeProvider.notifier).toggleTheme(),
+                              onPressed: () => ref
+                                  .read(themeModeProvider.notifier)
+                                  .toggleTheme(),
                               icon: Icon(
                                 isDark
                                     ? Icons.wb_sunny_rounded
@@ -166,7 +169,8 @@ class TeamSafetyScreen extends ConsumerWidget {
                             isSelected: teamState.filter == TeamFilter.warning,
                             isDark: isDark,
                             color: KineticColors.amber,
-                            onTap: () => teamNotifier.setFilter(TeamFilter.warning),
+                            onTap: () =>
+                                teamNotifier.setFilter(TeamFilter.warning),
                           ),
                           const SizedBox(width: 8),
                           _buildFilterPill(
@@ -174,7 +178,8 @@ class TeamSafetyScreen extends ConsumerWidget {
                             isSelected: teamState.filter == TeamFilter.safe,
                             isDark: isDark,
                             color: KineticColors.emeraldSafe,
-                            onTap: () => teamNotifier.setFilter(TeamFilter.safe),
+                            onTap: () =>
+                                teamNotifier.setFilter(TeamFilter.safe),
                           ),
                         ],
                       ),
@@ -187,7 +192,8 @@ class TeamSafetyScreen extends ConsumerWidget {
             // ── Summary Metrics Bento Card ──────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -264,7 +270,8 @@ class TeamSafetyScreen extends ConsumerWidget {
                           Expanded(
                             child: _buildMetricTile(
                               title: 'ppm·h Avg',
-                              value: teamState.averageShiftDose.toStringAsFixed(2),
+                              value:
+                                  teamState.averageShiftDose.toStringAsFixed(2),
                               valueColor: textCol,
                               isDark: isDark,
                             ),
@@ -339,12 +346,14 @@ class TeamSafetyScreen extends ConsumerWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? activeColor
-              : (isDark
-                  ? KineticColors.darkSurfaceContainer
-                  : Colors.white),
+              : (isDark ? KineticColors.darkSurfaceContainer : Colors.white),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? activeColor : (isDark ? KineticColors.darkBorderSubtle : KineticColors.lightBorderSubtle),
+            color: isSelected
+                ? activeColor
+                : (isDark
+                    ? KineticColors.darkBorderSubtle
+                    : KineticColors.lightBorderSubtle),
           ),
           boxShadow: isSelected
               ? [
@@ -362,7 +371,9 @@ class TeamSafetyScreen extends ConsumerWidget {
             fontSize: 12,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.6,
-            color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+            color: isSelected
+                ? Colors.white
+                : (isDark ? Colors.white70 : Colors.black87),
           ),
         ),
       ),
@@ -381,7 +392,9 @@ class TeamSafetyScreen extends ConsumerWidget {
         color: isDark ? KineticColors.darkCardAlt : KineticColors.lightCardAlt,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? KineticColors.darkBorderSubtle : KineticColors.lightBorderSubtle,
+          color: isDark
+              ? KineticColors.darkBorderSubtle
+              : KineticColors.lightBorderSubtle,
         ),
       ),
       child: Column(

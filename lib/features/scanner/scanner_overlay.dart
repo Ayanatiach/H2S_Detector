@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/kinetic_colors.dart';
 
@@ -267,24 +267,16 @@ class _OverlayPainter extends CustomPainter {
     const tickGap = 8.5;
 
     // Horizontal ticks
-    canvas.drawLine(
-        Offset(center.dx - tickDist, center.dy),
-        Offset(center.dx - tickGap, center.dy),
-        tickPaint);
-    canvas.drawLine(
-        Offset(center.dx + tickGap, center.dy),
-        Offset(center.dx + tickDist, center.dy),
-        tickPaint);
+    canvas.drawLine(Offset(center.dx - tickDist, center.dy),
+        Offset(center.dx - tickGap, center.dy), tickPaint);
+    canvas.drawLine(Offset(center.dx + tickGap, center.dy),
+        Offset(center.dx + tickDist, center.dy), tickPaint);
 
     // Vertical ticks
-    canvas.drawLine(
-        Offset(center.dx, center.dy - tickDist),
-        Offset(center.dx, center.dy - tickGap),
-        tickPaint);
-    canvas.drawLine(
-        Offset(center.dx, center.dy + tickGap),
-        Offset(center.dx, center.dy + tickDist),
-        tickPaint);
+    canvas.drawLine(Offset(center.dx, center.dy - tickDist),
+        Offset(center.dx, center.dy - tickGap), tickPaint);
+    canvas.drawLine(Offset(center.dx, center.dy + tickGap),
+        Offset(center.dx, center.dy + tickDist), tickPaint);
 
     // Center calibrate point dot with subtle glow
     final glowPaint = Paint()
@@ -370,19 +362,47 @@ class _OverlayPainter extends CustomPainter {
     final corners = [
       // top-left
       [
-        [rect.left, rect.top + bracketLen, rect.left, rect.top, rect.left + bracketLen, rect.top]
+        [
+          rect.left,
+          rect.top + bracketLen,
+          rect.left,
+          rect.top,
+          rect.left + bracketLen,
+          rect.top
+        ]
       ],
       // top-right
       [
-        [rect.right - bracketLen, rect.top, rect.right, rect.top, rect.right, rect.top + bracketLen]
+        [
+          rect.right - bracketLen,
+          rect.top,
+          rect.right,
+          rect.top,
+          rect.right,
+          rect.top + bracketLen
+        ]
       ],
       // bottom-left
       [
-        [rect.left, rect.bottom - bracketLen, rect.left, rect.bottom, rect.left + bracketLen, rect.bottom]
+        [
+          rect.left,
+          rect.bottom - bracketLen,
+          rect.left,
+          rect.bottom,
+          rect.left + bracketLen,
+          rect.bottom
+        ]
       ],
       // bottom-right
       [
-        [rect.right - bracketLen, rect.bottom, rect.right, rect.bottom, rect.right, rect.bottom - bracketLen]
+        [
+          rect.right - bracketLen,
+          rect.bottom,
+          rect.right,
+          rect.bottom,
+          rect.right,
+          rect.bottom - bracketLen
+        ]
       ],
     ];
 

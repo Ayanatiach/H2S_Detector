@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,7 +18,9 @@ void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   group('Kinetic Theme & Design Tokens Tests', () {
-    testWidgets('Dark theme configured with OLED void surfaces & high-impact accents', (tester) async {
+    testWidgets(
+        'Dark theme configured with OLED void surfaces & high-impact accents',
+        (tester) async {
       final dark = KineticTheme.darkTheme;
       expect(dark.brightness, Brightness.dark);
       expect(dark.scaffoldBackgroundColor, KineticColors.darkBg);
@@ -27,7 +29,8 @@ void main() {
       expect(dark.colorScheme.error, KineticColors.dangerRed);
     });
 
-    testWidgets('Light theme configured with high-contrast surfaces', (tester) async {
+    testWidgets('Light theme configured with high-contrast surfaces',
+        (tester) async {
       final light = KineticTheme.lightTheme;
       expect(light.brightness, Brightness.light);
       expect(light.scaffoldBackgroundColor, KineticColors.lightBg);
@@ -47,7 +50,8 @@ void main() {
   });
 
   group('Team Safety & Roster Provider Tests', () {
-    test('Initializes with on-site workers and calculates accurate metrics', () {
+    test('Initializes with on-site workers and calculates accurate metrics',
+        () {
       final container = ProviderContainer(
         overrides: [workerIdProvider.overrideWithValue('TEST-OP-01')],
       );
@@ -70,7 +74,9 @@ void main() {
   });
 
   group('Kinetic UI Widget Tests', () {
-    testWidgets('TeamSafetyScreen renders header, metrics, and workers in Dark theme', (tester) async {
+    testWidgets(
+        'TeamSafetyScreen renders header, metrics, and workers in Dark theme',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -96,7 +102,9 @@ void main() {
       expect(find.text('S. Chen'), findsOneWidget);
     });
 
-    testWidgets('GasDetectorGraphScreen renders concentration hero card and diagnostics', (tester) async {
+    testWidgets(
+        'GasDetectorGraphScreen renders concentration hero card and diagnostics',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -122,7 +130,8 @@ void main() {
       expect(find.text('BATTERY'), findsOneWidget);
     });
 
-    testWidgets('MainShellScreen renders 4 docked athletic navigation tabs', (tester) async {
+    testWidgets('MainShellScreen renders 4 docked athletic navigation tabs',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -607,8 +607,8 @@ class _EmptyChart extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             'No data yet — scan to begin',
-            style: GoogleFonts.inter(
-                color: AppColors.textDisabled, fontSize: 13),
+            style:
+                GoogleFonts.inter(color: AppColors.textDisabled, fontSize: 13),
           ),
         ],
       ),
@@ -638,7 +638,8 @@ class _LegendDot extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
-            border: hasHalo ? Border.all(color: Colors.white, width: 1.5) : null,
+            border:
+                hasHalo ? Border.all(color: Colors.white, width: 1.5) : null,
             boxShadow: hasHalo
                 ? [
                     BoxShadow(

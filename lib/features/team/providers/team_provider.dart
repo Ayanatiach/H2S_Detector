@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/exposure_status.dart';
@@ -32,9 +32,7 @@ class TeamState {
                 m.status == ExposureStatus.critical)
             .toList();
       case TeamFilter.safe:
-        return members
-            .where((m) => m.status == ExposureStatus.safe)
-            .toList();
+        return members.where((m) => m.status == ExposureStatus.safe).toList();
     }
   }
 
@@ -65,8 +63,7 @@ class TeamState {
   }
 }
 
-final teamProvider =
-    StateNotifierProvider<TeamNotifier, TeamState>((ref) {
+final teamProvider = StateNotifierProvider<TeamNotifier, TeamState>((ref) {
   return TeamNotifier(ref);
 });
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/exposure_status.dart';
 
@@ -26,7 +26,8 @@ class StatusBadge extends StatelessWidget {
           horizontal: horizontalPad, vertical: verticalPad),
       decoration: BoxDecoration(
         color: status.color.withValues(alpha: 0.15),
-        border: Border.all(color: status.color.withValues(alpha: 0.6), width: 1.5),
+        border:
+            Border.all(color: status.color.withValues(alpha: 0.6), width: 1.5),
         borderRadius: BorderRadius.circular(large ? 12 : 30),
         boxShadow: [
           BoxShadow(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -72,8 +72,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
 
     final navBg = isDark ? KineticColors.darkBg : KineticColors.lightCard;
-    final navBorder =
-        isDark ? KineticColors.darkBorderSubtle : KineticColors.lightBorderSubtle;
+    final navBorder = isDark
+        ? KineticColors.darkBorderSubtle
+        : KineticColors.lightBorderSubtle;
 
     return Scaffold(
       body: Stack(

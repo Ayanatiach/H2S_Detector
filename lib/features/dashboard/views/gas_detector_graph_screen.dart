@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -57,8 +57,9 @@ class _GasDetectorGraphScreenState
     final oshaPelPercent = ((currentPpm / 10.0) * 100).clamp(0, 100);
 
     final cardBg = isDark ? KineticColors.darkCard : KineticColors.lightCard;
-    final borderCol =
-        isDark ? KineticColors.darkBorderSubtle : KineticColors.lightBorderSubtle;
+    final borderCol = isDark
+        ? KineticColors.darkBorderSubtle
+        : KineticColors.lightBorderSubtle;
     final textCol =
         isDark ? KineticColors.darkTextPrimary : KineticColors.lightTextPrimary;
     final secondaryText = isDark
@@ -113,7 +114,8 @@ class _GasDetectorGraphScreenState
             // ── Top Bar Header ──────────────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -197,8 +199,9 @@ class _GasDetectorGraphScreenState
                         Row(
                           children: [
                             IconButton(
-                              onPressed: () =>
-                                  ref.read(themeModeProvider.notifier).toggleTheme(),
+                              onPressed: () => ref
+                                  .read(themeModeProvider.notifier)
+                                  .toggleTheme(),
                               icon: Icon(
                                 isDark
                                     ? Icons.wb_sunny_rounded
@@ -257,10 +260,12 @@ class _GasDetectorGraphScreenState
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: KineticColors.emeraldSafe.withValues(alpha: 0.15),
+                            color: KineticColors.emeraldSafe
+                                .withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                                color: KineticColors.emeraldSafe.withValues(alpha: 0.4)),
+                                color: KineticColors.emeraldSafe
+                                    .withValues(alpha: 0.4)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -296,12 +301,14 @@ class _GasDetectorGraphScreenState
             // ── Identity Strip ──────────────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(20),
@@ -330,7 +337,8 @@ class _GasDetectorGraphScreenState
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(20),
@@ -338,7 +346,8 @@ class _GasDetectorGraphScreenState
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.sensors_rounded, size: 12, color: secondaryText),
+                          Icon(Icons.sensors_rounded,
+                              size: 12, color: secondaryText),
                           const SizedBox(width: 5),
                           Text(
                             '#H2S-9418 · NDIR',
@@ -887,76 +896,76 @@ class _GasDetectorGraphScreenState
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderCol),
         ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.6,
-                  color: secondaryText,
-                ),
-              ),
-              Icon(icon, size: 15, color: subtextColor),
-            ],
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                value,
-                style: GoogleFonts.barlowCondensed(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: textCol,
-                ),
-              ),
-              if (unit.isNotEmpty) ...[
-                const SizedBox(width: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
                 Text(
-                  unit,
+                  title,
                   style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10,
+                    fontSize: 9,
                     fontWeight: FontWeight.bold,
+                    letterSpacing: 0.6,
                     color: secondaryText,
                   ),
                 ),
+                Icon(icon, size: 15, color: subtextColor),
               ],
-            ],
-          ),
-          Row(
-            children: [
-              Container(
-                width: 5,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: subtextColor,
-                  shape: BoxShape.circle,
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  value,
+                  style: GoogleFonts.barlowCondensed(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    color: textCol,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                subtext,
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  color: subtextColor,
+                if (unit.isNotEmpty) ...[
+                  const SizedBox(width: 3),
+                  Text(
+                    unit,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: secondaryText,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            Row(
+              children: [
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: subtextColor,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: 5),
+                Text(
+                  subtext,
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: subtextColor,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Color _getStatusColor(ExposureStatus status) {
     switch (status) {
@@ -1026,8 +1035,8 @@ class _TrendGraphPainter extends CustomPainter {
     final right = math.max(left + 1, w - 10.0);
 
     // Keep the alarm line on-scale and leave ~20 % headroom above the peak.
-    final peak = readings.fold<double>(
-        0.0, (m, r) => math.max(m, r.estimatedPpm));
+    final peak =
+        readings.fold<double>(0.0, (m, r) => math.max(m, r.estimatedPpm));
     final maxPpm = math.max(alarmPpm * 4, peak * 1.2);
 
     double yFor(double ppm) =>
@@ -1036,8 +1045,8 @@ class _TrendGraphPainter extends CustomPainter {
     final spanMs =
         math.max(1, windowEnd.difference(windowStart).inMilliseconds);
     double xFor(DateTime t) {
-      final f = (t.difference(windowStart).inMilliseconds / spanMs)
-          .clamp(0.0, 1.0);
+      final f =
+          (t.difference(windowStart).inMilliseconds / spanMs).clamp(0.0, 1.0);
       return left + f * (right - left);
     }
 
@@ -1046,8 +1055,8 @@ class _TrendGraphPainter extends CustomPainter {
       ..color = isDark ? Colors.white10 : Colors.black12
       ..strokeWidth = 1.0;
     canvas.drawLine(Offset(0, bottom), Offset(w, bottom), gridPaint);
-    canvas.drawLine(
-        Offset(0, (top + bottom) / 2), Offset(w, (top + bottom) / 2), gridPaint);
+    canvas.drawLine(Offset(0, (top + bottom) / 2),
+        Offset(w, (top + bottom) / 2), gridPaint);
 
     // Alarm threshold dashed line at its real ppm position
     final dashPaint = Paint()

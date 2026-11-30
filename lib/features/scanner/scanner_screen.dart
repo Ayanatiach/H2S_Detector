@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -236,8 +236,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               'Calibration complete  •  L*=${reading.labL.toStringAsFixed(1)}  '
               'a*=${reading.labA.toStringAsFixed(1)}  '
               'b*=${reading.labB.toStringAsFixed(1)}',
-              style: GoogleFonts.jetBrainsMono(
-                  color: Colors.white, fontSize: 12),
+              style:
+                  GoogleFonts.jetBrainsMono(color: Colors.white, fontSize: 12),
             ),
             backgroundColor: KineticColors.emeraldSafe,
             duration: const Duration(seconds: 4),
@@ -276,8 +276,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             _PermissionDeniedView(
               isPermanent: camState.error?.contains('permanently') ?? false,
               onRetry: () => ref.read(cameraProvider.notifier).initialize(),
-              onOpenSettings:
-                  () => ref.read(cameraProvider.notifier).openSettings(),
+              onOpenSettings: () =>
+                  ref.read(cameraProvider.notifier).openSettings(),
             )
           else if (camState.isReady)
             _buildCameraPreview(camState.controller!)
@@ -451,7 +451,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 16),
+            icon: const Icon(Icons.close_rounded,
+                color: Colors.white70, size: 16),
             // Hidden when uncalibrated — worker must calibrate, cannot dismiss
             onPressed: ref.read(baselineProvider).isCalibrated
                 ? () => setState(() => _isCalibrationMode = false)
@@ -479,8 +480,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               decoration: BoxDecoration(
                 color: Colors.black54,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: Colors.white24),
+                border: Border.all(color: Colors.white24),
               ),
               child: const Icon(Icons.arrow_back_ios_new,
                   color: Colors.white, size: 18),
@@ -503,9 +503,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 color: Colors.black87,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _isCalibrationMode
-                      ? KineticColors.amber
-                      : Colors.white24,
+                  color:
+                      _isCalibrationMode ? KineticColors.amber : Colors.white24,
                   width: _isCalibrationMode ? 1.4 : 1.0,
                 ),
               ),
@@ -526,7 +525,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                   Text(
                     _isCalibrationMode
                         ? (!isCalibrated
-                            ? 'CALIBRATE FIRST'   // locked label
+                            ? 'CALIBRATE FIRST' // locked label
                             : 'CALIBRATION MODE')
                         : 'OPTICAL LINK ACTIVE',
                     style: GoogleFonts.barlowCondensed(
@@ -595,9 +594,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   Widget _buildBottomArea(CameraState camState, bool isBusy) {
     final bool canCapture = camState.isReady && !isBusy;
-    final Color ringColor = _isCalibrationMode
-        ? KineticColors.amber
-        : KineticColors.blazeOrange;
+    final Color ringColor =
+        _isCalibrationMode ? KineticColors.amber : KineticColors.blazeOrange;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
@@ -626,7 +624,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                   onTap: isCalibrated
                       ? () {
                           HapticFeedback.selectionClick();
-                          setState(() => _isCalibrationMode = !_isCalibrationMode);
+                          setState(
+                              () => _isCalibrationMode = !_isCalibrationMode);
                         }
                       : null, // Hard lock
                   child: Container(
@@ -721,36 +720,37 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               const SizedBox(width: 24),
 
               // Right satellite: Lighting indicator (Flash Toggle)
-              Builder(
-                builder: (context) {
-                  final isFlashOn = camState.controller?.value.flashMode == FlashMode.torch || 
-                                    camState.controller?.value.flashMode == FlashMode.always;
-                  
-                  return GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      ref.read(cameraProvider.notifier).toggleFlash();
-                    },
-                    child: Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isFlashOn ? Colors.white : Colors.black54,
-                        border: Border.all(
-                          color: isFlashOn ? Colors.white : Colors.white24,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Icon(
-                        isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                        color: isFlashOn ? Colors.black : Colors.white70,
-                        size: 20,
+              Builder(builder: (context) {
+                final isFlashOn = camState.controller?.value.flashMode ==
+                        FlashMode.torch ||
+                    camState.controller?.value.flashMode == FlashMode.always;
+
+                return GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(cameraProvider.notifier).toggleFlash();
+                  },
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isFlashOn ? Colors.white : Colors.black54,
+                      border: Border.all(
+                        color: isFlashOn ? Colors.white : Colors.white24,
+                        width: 1.5,
                       ),
                     ),
-                  );
-                }
-              ),
+                    child: Icon(
+                      isFlashOn
+                          ? Icons.flash_on_rounded
+                          : Icons.flash_off_rounded,
+                      color: isFlashOn ? Colors.black : Colors.white70,
+                      size: 20,
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
 
@@ -833,9 +833,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   Widget _buildZoomChip(double level, String label) {
     final isSelected = (_currentZoom - level).abs() < 0.15;
     // Follow the live mode, not the mode the screen was opened with.
-    final activeColor = _isCalibrationMode
-        ? AppColors.warning
-        : AppColors.reticle;
+    final activeColor =
+        _isCalibrationMode ? AppColors.warning : AppColors.reticle;
 
     return GestureDetector(
       onTap: () {
@@ -894,7 +893,8 @@ class _PermissionDeniedView extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: AppColors.criticalBackground,
                 border: Border.all(
-                    color: AppColors.critical.withValues(alpha: 0.3), width: 1.5),
+                    color: AppColors.critical.withValues(alpha: 0.3),
+                    width: 1.5),
               ),
               child: const Icon(
                 Icons.no_photography_outlined,

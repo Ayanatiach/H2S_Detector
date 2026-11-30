@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -204,10 +204,9 @@ class _GaugeSection extends StatelessWidget {
                           child: LinearProgressIndicator(
                             value: _oshaPelScore / 100.0,
                             minHeight: 5,
-                            backgroundColor:
-                                AppColors.border,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                                _oshaPelColor),
+                            backgroundColor: AppColors.border,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(_oshaPelColor),
                           ),
                         ),
                       ),
@@ -306,11 +305,17 @@ class _LabValuesCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _LabChannel(
-                  label: 'L*', value: reading.labL, color: const Color(0xFFE0E0E0)),
+                  label: 'L*',
+                  value: reading.labL,
+                  color: const Color(0xFFE0E0E0)),
               _LabChannel(
-                  label: 'a*', value: reading.labA, color: const Color(0xFFEF5350)),
+                  label: 'a*',
+                  value: reading.labA,
+                  color: const Color(0xFFEF5350)),
               _LabChannel(
-                  label: 'b*', value: reading.labB, color: const Color(0xFFFFD600)),
+                  label: 'b*',
+                  value: reading.labB,
+                  color: const Color(0xFFFFD600)),
             ],
           ),
         ],
@@ -320,7 +325,8 @@ class _LabValuesCard extends StatelessWidget {
 }
 
 class _LabChannel extends StatelessWidget {
-  const _LabChannel({required this.label, required this.value, required this.color});
+  const _LabChannel(
+      {required this.label, required this.value, required this.color});
   final String label;
   final double value;
   final Color color;
@@ -331,7 +337,9 @@ class _LabChannel extends StatelessWidget {
       children: [
         Text(label,
             style: GoogleFonts.jetBrainsMono(
-                color: AppColors.textSecondary, fontSize: 11, letterSpacing: 1)),
+                color: AppColors.textSecondary,
+                fontSize: 11,
+                letterSpacing: 1)),
         const SizedBox(height: 6),
         Text(
           value.toStringAsFixed(1),
@@ -435,7 +443,8 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
                     Navigator.of(context).pop();
                   },
             style: OutlinedButton.styleFrom(
-              side: BorderSide(color: AppColors.textSecondary.withValues(alpha: 0.3)),
+              side: BorderSide(
+                  color: AppColors.textSecondary.withValues(alpha: 0.3)),
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),

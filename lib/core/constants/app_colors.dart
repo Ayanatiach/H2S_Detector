@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Industrial OLED-optimized color palette for H₂S Detector.
 /// Designed for maximum legibility in harsh industrial environments.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -105,7 +105,8 @@ class StatusHeaderCard extends ConsumerWidget {
               child: Row(
                 children: [
                   Icon(latest.status.icon,
-                      color: latest.status.color.withValues(alpha: 0.7), size: 14),
+                      color: latest.status.color.withValues(alpha: 0.7),
+                      size: 14),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -189,15 +190,15 @@ class _EmptyHeader extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'No reading recorded yet',
-            style: GoogleFonts.inter(
-                color: AppColors.textSecondary, fontSize: 14),
+            style:
+                GoogleFonts.inter(color: AppColors.textSecondary, fontSize: 14),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
             'Tap SCAN NEW READING to begin monitoring',
-            style: GoogleFonts.inter(
-                color: AppColors.textDisabled, fontSize: 12),
+            style:
+                GoogleFonts.inter(color: AppColors.textDisabled, fontSize: 12),
             textAlign: TextAlign.center,
           ),
         ],
