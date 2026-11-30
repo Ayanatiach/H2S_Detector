@@ -60,7 +60,7 @@ class H2sDetectorApp extends ConsumerWidget {
         onSurface: KineticColors.darkTextPrimary,
         outline: KineticColors.darkBorder,
       ),
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).copyWith(
+      textTheme: _interTextTheme(base.textTheme).copyWith(
         displayLarge: GoogleFonts.barlowCondensed(
             color: KineticColors.darkTextPrimary, fontWeight: FontWeight.w900),
         headlineLarge: GoogleFonts.barlowCondensed(
@@ -127,7 +127,7 @@ class H2sDetectorApp extends ConsumerWidget {
         onSurface: KineticColors.lightTextPrimary,
         outline: KineticColors.lightBorder,
       ),
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).copyWith(
+      textTheme: _interTextTheme(base.textTheme).copyWith(
         displayLarge: GoogleFonts.barlowCondensed(
             color: KineticColors.lightTextPrimary, fontWeight: FontWeight.w900),
         headlineLarge: GoogleFonts.barlowCondensed(
@@ -179,4 +179,30 @@ class H2sDetectorApp extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Applies Inter to every style of [t].
+///
+/// `GoogleFonts.interTextTheme` returns Flutter's `material.dart` TextTheme,
+/// which is a different type from material_ui's TextTheme, so it can't be
+/// passed to material_ui's ThemeData. Mapping each TextStyle keeps the type.
+TextTheme _interTextTheme(TextTheme t) {
+  TextStyle? f(TextStyle? s) => GoogleFonts.inter(textStyle: s);
+  return t.copyWith(
+    displayLarge: f(t.displayLarge),
+    displayMedium: f(t.displayMedium),
+    displaySmall: f(t.displaySmall),
+    headlineLarge: f(t.headlineLarge),
+    headlineMedium: f(t.headlineMedium),
+    headlineSmall: f(t.headlineSmall),
+    titleLarge: f(t.titleLarge),
+    titleMedium: f(t.titleMedium),
+    titleSmall: f(t.titleSmall),
+    bodyLarge: f(t.bodyLarge),
+    bodyMedium: f(t.bodyMedium),
+    bodySmall: f(t.bodySmall),
+    labelLarge: f(t.labelLarge),
+    labelMedium: f(t.labelMedium),
+    labelSmall: f(t.labelSmall),
+  );
 }
