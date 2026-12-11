@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/theme/app_palette.dart';
+
 import '../core/constants/app_colors.dart';
 
 /// Shows an industrial dialog prompting the worker to calibrate their dosimeter first
@@ -13,10 +15,10 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
     context: context,
     barrierDismissible: true,
     builder: (ctx) => AlertDialog(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.palette.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: context.palette.border),
       ),
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       title: Row(
@@ -38,7 +40,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
             child: Text(
               'CALIBRATION REQUIRED',
               style: GoogleFonts.jetBrainsMono(
-                color: AppColors.textPrimary,
+                color: context.palette.textPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.0,
@@ -55,7 +57,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
           Text(
             'Dosimeter strip has not been calibrated yet. To ensure accurate ΔE and H₂S ppm measurements, please calibrate with an unexposed (clean) strip first.',
             style: GoogleFonts.inter(
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               fontSize: 13,
               height: 1.6,
             ),
@@ -100,7 +102,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
           child: Text(
             'BACK',
             style: GoogleFonts.jetBrainsMono(
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.8,

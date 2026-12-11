@@ -11,6 +11,7 @@ abstract final class AppStrings {
       'sb_publishable_ZAQquHDvS7sIa1MbBOJ8fA_FIdMs2L_';
 
   static const String supabaseTable = 'dosimeter_logs';
+  static const String evacuationTable = 'evacuation_orders';
 
   // ── Scanner ───────────────────────────────────────────────────────────────
   static const String scannerTitle = 'Dosimeter Scanner';
@@ -56,11 +57,14 @@ abstract final class AppStrings {
   static const String calibrationTitle = 'Baseline Calibration';
   static const String calibrationInfo =
       'Scan an unexposed (clean white) dosimeter strip to set your baseline.';
+  static const String baselineRejected =
+      'This strip doesn\'t look unexposed. Calibrate with a fresh, clean strip in good light.';
   static const String calibrationSet = 'BASELINE SET';
 
   // ── SharedPreferences keys ────────────────────────────────────────────────
   static const String prefWorkerId = 'worker_id';
   static const String prefOfflineQueue = 'offline_queue';
+  static const String prefReadingHistory = 'reading_history';
   static const String prefBaselineL = 'baseline_l';
   static const String prefBaselineA = 'baseline_a';
   static const String prefBaselineB = 'baseline_b';

@@ -25,7 +25,7 @@
 - [Architecture](#architecture)
 - [Getting Started](#getting-started)
 - [Configuration](#configuration)
-- [OSHA Compliance](#osha-compliance)
+- [Exposure Limits](#exposure-limits)
 - [Project Structure](#project-structure)
 - [Running Tests](#running-tests)
 
@@ -56,7 +56,7 @@ Design a **passive wearable wristband** incorporating a colorimetric H₂S dosim
 1. Photographs the dosimeter strip through the device camera
 2. Quantitatively interprets the colour change using computer vision
 3. Maps the measured colour shift to an estimated H₂S exposure in **parts per million (ppm)**
-4. Classifies the result against OSHA 29 CFR 1910.1000 permissible exposure limits
+4. Classifies the result against a single 10 ppm exposure limit (see [Exposure Limits](#exposure-limits))
 5. Logs readings with timestamps to a cloud backend for safety officer review
 6. Operates reliably in offline / intermittent-connectivity field environments
 
@@ -119,7 +119,7 @@ Worker opens H₂S Detector app (any time during shift)
 │  4. Convert sRGB → XYZ → CIELAB (D65)        │
 │  5. Compute ΔE*₇₆ vs. calibrated baseline    │
 │  6. Map ΔE → estimated ppm (calibration curve)│
-│  7. Classify ppm vs. OSHA limits             │
+│  7. Classify ppm vs. the 10 ppm limit        │
 └──────────────────────────────────────────────┘
            │
            ▼
@@ -130,7 +130,7 @@ Worker opens H₂S Detector app (any time during shift)
 │  • ΔE gauge (0 – 30 scale)                   │
 │  • Estimated ppm                             │
 │  • CIELAB (L*, a*, b*) raw values            │
-│  • OSHA regulatory note                      │
+│  • Exposure-limit note                       │
 │  • SAVE or DISCARD                           │
 └──────────────────────────────────────────────┘
            │
@@ -176,7 +176,7 @@ The Euclidean colour difference from the unexposed baseline is computed as:
 ΔE*₇₆ = √[ (L*_scan − L*_baseline)² + (a*_scan − a*_baseline)² + (b*_scan − b*_baseline)² ]
 ```
 
-The **baseline** is either the factory default (L\*=95, a\*=0, b\*=5) or a user-calibrated scan of a fresh unexposed strip.
+The **baseline** is a calibration scan of a fresh, unexposed strip, taken at the start of each shift (it expires after 12 hours). Scanning is blocked until a valid calibration exists. A calibration sample more than ΔE 20 from the factory substrate colour (L\*=95, a\*=0, b\*=5) is rejected as probably already exposed.
 
 #### Step 4 — ppm Estimation (Calibration Curve)
 
@@ -185,8 +185,10 @@ A piecewise-linear mapping translates ΔE to estimated cumulative H₂S exposure
 | ΔE Range | ppm Range | Zone |
 |---|---|---|
 | 0 – 5 | 0 – 0.9 ppm | SAFE |
-| 5 – 18 | 1 – 19 ppm | WARNING |
-| 18 – 30 | 20 – 50 ppm | CRITICAL |
+| 5 – 11.5 | 1 – 10 ppm | ELEVATED |
+| ≥ 11.5 | ≥ 10 ppm | DANGER |
+
+The curve itself is piecewise linear (ΔE 5 → 1 ppm, ΔE 18 → 20 ppm, then 2.5 ppm per ΔE); the DANGER boundary at ΔE 11.5 is where it crosses 10 ppm.
 
 > **Note:** This calibration curve is a simplified linear model for demonstration. Production deployment requires an empirical polynomial fit derived from controlled H₂S exposure chamber experiments with the specific dosimeter formulation used.
 
@@ -198,7 +200,7 @@ A piecewise-linear mapping translates ΔE to estimated cumulative H₂S exposure
 
 The live camera scanner screen is the primary interface for taking readings.
 
-- **Live camera preview** — Full-screen rear camera feed rendered at native resolution
+- **Live camera preview** — Rear camera at 720p, metered and focused on the centre patch that is measured
 - **Targeting reticle** — An animated overlay guides the worker to align the dosimeter strip within the measurement zone
 - **Lighting analysis** — Each captured frame is assessed for luminance using BT.601 perceptual weighting; if lighting is insufficient the capture is rejected with a `⚠ LOW LIGHT` message to prevent inaccurate readings (including bad calibrations)
 - **One-tap capture** — A single "CAPTURE & ANALYZE" button triggers the entire vision pipeline
@@ -213,17 +215,26 @@ Detailed breakdown of every individual reading immediately after capture.
 - **ΔE gauge** — Animated arc gauge showing the raw CIE76 colour difference on a 0–30 scale
 - **Estimated ppm** — Translated exposure estimate in parts per million
 - **CIELAB values** — Raw L\*, a\*, b\* values for quality assurance and advanced analysis
-- **OSHA regulatory note** — Contextual compliance statement mapped to the specific exposure zone
+- **Limit note** — The reading as a percentage of the 10 ppm limit, with a note for its tier
 - **Save or Discard** — Worker can review the result before committing it to the database
 
-### 🛡️ Safety Dashboard
+### 📈 LOGS (home screen)
 
-The home screen summarising the worker's exposure status for the current shift.
+- **Latest reading** against the 10 ppm limit, or `--` / "NO READING" before the first scan (no placeholder values)
+- **Concentration trend** — Your scans plotted over the last 15 min / 1 h / 8 h / 24 h
+- **Shift tiles** — Scans and peak reading in the last 12 h, cloud-sync queue, calibration time and remaining validity
+- **Sync status** — Synced, syncing, offline (with queue size) or failed
+- **History survives restarts** — Readings are stored on the device (last 30 days, up to 500) and merged with your readings in the cloud
 
-- **Status header card** — Prominent card showing the most recent reading's hazard level with colour-coded gradient (green/amber/red)
-- **Shift exposure timeline** — Line chart plotting all ΔE readings across the current shift, allowing trends and sudden spikes to be identified at a glance
-- **Reading history list** — Scrollable list of all readings with timestamps, ΔE values, and ppm estimates
-- **Sync status indicator** — Live indicator showing whether readings are synced to the cloud, currently syncing, offline-queued, or sync-failed
+### 🗺️ Map (ZONES)
+
+- Your **real GPS position** (requested only when the tab is opened) with your latest reading
+- **EVACUATE** — Broadcasts an evacuation order with your location to every device running the app (Supabase Realtime). Every tab then shows a red alarm banner, and the issuer can send "ALL CLEAR". It does **not** trigger site alarms or reach people without the app.
+
+### 👥 Team
+
+- Every worker who saved a scan in the last 12 hours: latest reading, status, peak, scan count. Refreshes every minute while open.
+- Workers are anonymous (`WRK-1A2B` = first digits of the device id).
 
 ### ☁️ Offline-First Cloud Sync
 
@@ -232,7 +243,8 @@ Designed for industrial environments where connectivity is unreliable.
 - **Immediate upload** — When the device is online, a reading is pushed to Supabase (PostgreSQL) immediately after saving
 - **Offline queue** — When offline, readings are serialised to a local JSON queue in SharedPreferences and never lost
 - **Auto-flush** — When connectivity is restored, the queue is automatically drained and all pending readings are uploaded
-- **Sync status transparency** — The dashboard always shows exactly how many readings are pending upload
+- **Sync status transparency** — The LOGS screen always shows how many readings are pending upload
+- **Duplicate-safe** — Re-sending a reading (e.g. after a dropped response) is ignored by the server, never overwrites it
 
 ### 🔧 Baseline Calibration
 
@@ -240,45 +252,13 @@ Accounts for real-world variability in camera hardware and ambient colour temper
 
 - **Custom calibration scan** — Scan a fresh (unexposed) dosimeter strip to capture the true baseline colour for this specific device and lighting environment
 - **Persistent calibration** — The calibrated baseline (L\*, a\*, b\*) is saved to device storage and survives app restarts
-- **Default fallback** — If no calibration has been performed, the factory default (L\*=95, a\*=0, b\*=5) is used — appropriate for standard indoor industrial lighting conditions
-- **Reset option** — Calibration can be reset to factory default at any time
+- **Required** — Scanning is blocked until the strip is calibrated; calibration expires after 12 hours
+- **Sanity check** — A discoloured (already exposed) or badly lit strip is rejected as a baseline
 
 ### 👷 Worker Identification
 
 - Each installation generates a **unique persistent UUID** for the worker on first launch
-- All readings are tagged with this Worker ID in the database
-- Enables per-worker exposure history tracking by safety officers through the Supabase dashboard
-
-### 🔬 Standalone Color Science Engine (`CIELabEngine`)
-
-In addition to the camera-integrated live vision pipeline, the codebase includes [`lib/core/vision/cielab_engine.dart`](lib/core/vision/cielab_engine.dart) — a self-contained, pure-Dart color science engine built without external UI or Flutter widget dependencies:
-
-- **Direct Byte Stream Analysis** — Ingests raw `Uint8List` image bytes (JPEG / PNG) via `CIELabEngine.analyzeImage(bytes)`, automatically crops the central 50 × 50 px region of interest, extracts average sRGB channels, and computes the full exposure assessment.
-- **IEC 61966-2-1:1999 Gamma Expansion** — Piecewise inverse gamma curve linearising sRGB non-linear channel values to linear-light intensities:
-  $$u = \frac{C}{255}, \quad \text{linear} = \begin{cases} \frac{u}{12.92} & \text{if } u \le 0.04045 \\ \left(\frac{u + 0.055}{1.055}\right)^{2.4} & \text{if } u > 0.04045 \end{cases}$$
-- **CIE Publication 15:2004 Colorimetry** — Rigorous linear RGB to CIE XYZ matrix conversion under the D65 standard illuminant ($X_n = 95.047, Y_n = 100.000, Z_n = 108.883$) and standard cube-root compression with $\epsilon = \left(\frac{6}{29}\right)^3 \approx 0.008856$ and $\kappa = \left(\frac{29}{3}\right)^3 \approx 903.3$.
-- **ISO 11664-4 / CIE 76 Distance** — Computes Euclidean $\Delta E^*_{76}$ colour difference against the pure-white unexposed baseline ($L^* = 100, a^* = 0, b^* = 0$) or reference standards.
-- **OSHA Hazard Classification** — Maps raw $\Delta E$ to standardized alert tiers: `SAFE` ($\Delta E < 5.0$), `WARNING` ($5.0 \le \Delta E < 18.0$), and `DANGER` ($\Delta E \ge 18.0$).
-- **Direct Flutter Color Evaluation** — `calculateExposure(Color)` and `calculateExposureWithAlert(Color)` for instant colorimetry directly from Flutter `Color` values.
-- **Modular Step-by-Step Helpers** — `srgbToLinear()`, `linearRgbToXyz()`, `xyzToLab()`, `deltaE76()`, and `extractRoiFromImage()` exposed for modular unit testing and independent validation.
-
----
-
-## Tech Stack
-
-| Component | Technology | Purpose |
-|---|---|---|
-| **UI Framework** | Flutter 3.47 / Dart 3.13 | Cross-platform mobile app (Android + iOS + Web) |
-| **State Management** | flutter_riverpod ^2.5.1 | Reactive providers for camera, scan, sync, and baseline state |
-| **Camera** | camera ^0.12.0 | Live preview, still capture, device enumeration |
-| **Image Processing** | image ^4.2.0 | In-memory pixel manipulation, ROI cropping, channel averaging |
-| **Cloud Backend** | supabase_flutter ^2.6.0 | PostgreSQL database, real-time sync, REST API |
-| **Charting** | fl_chart ^0.69.0 | Shift exposure timeline line chart |
-| **Typography** | google_fonts ^6.2.1 | JetBrains Mono + Inter industrial typefaces |
-| **Offline Queue** | shared_preferences ^2.3.0 | Local JSON persistence of unsynced readings |
-| **Network Detection** | connectivity_plus ^6.0.3 | Online/offline state monitoring for auto-sync |
-| **Permissions** | permission_handler ^11.3.1 | Camera and storage permission requests |
-| **Worker ID** | uuid ^4.0.0 | Persistent UUID generation for worker identification |
+- On first sync the device signs in to Supabase **anonymously**; every row is tied to that session (`user_id = auth.uid()`) by Row Level Security
 
 ---
 
@@ -295,9 +275,8 @@ lib/
 │   ├── constants/
 │   │   ├── app_colors.dart           # OLED-optimised colour palette
 │   │   ├── app_strings.dart          # All user-facing strings, Supabase config keys
-│   │   └── exposure_thresholds.dart  # ΔE thresholds, ppm calibration curve, OSHA limits
+│   │   └── exposure_thresholds.dart  # ΔE thresholds, ppm curve, 10 ppm limit
 │   └── vision/
-│       ├── cielab_engine.dart        # Standalone pure-Dart CIE-LAB & ΔE*₇₆ math engine
 │       ├── color_extractor.dart      # ROI cropping, pixel averaging
 │       ├── color_space_converter.dart # sRGB → XYZ → CIELAB conversion
 │       ├── delta_e_calculator.dart   # CIE76 ΔE computation + ppm mapping
@@ -305,19 +284,24 @@ lib/
 │
 ├── models/
 │   ├── dosimeter_reading.dart        # Data model + JSON serialisation (Supabase schema)
-│   └── exposure_status.dart          # OSHA zone enum (SAFE / WARNING / CRITICAL)
+│   ├── evacuation_order.dart         # Evacuation broadcast model
+│   └── exposure_status.dart          # Status tiers (SAFE / ELEVATED / DANGER)
 │
 ├── providers/
 │   ├── camera_provider.dart          # Camera lifecycle (init, capture, release)
 │   ├── scan_provider.dart            # Scan pipeline orchestration
 │   ├── baseline_provider.dart        # Calibration baseline (persist + reset)
-│   ├── readings_provider.dart        # Local readings list state
+│   ├── readings_provider.dart        # Reading history (persisted on device)
+│   ├── evacuation_provider.dart      # Realtime evacuation orders
 │   ├── sync_provider.dart            # Cloud sync, offline queue, connectivity
 │   └── worker_provider.dart          # Worker UUID
 │
 ├── features/
-│   ├── dashboard/                    # Home screen, status card, chart, history
+│   ├── dashboard/                    # LOGS screen + sync status indicator
+│   ├── map/                          # ZONES tab: GPS position, evacuation
 │   ├── scanner/                      # Camera UI, overlay reticle, scan result
+│   ├── shell/                        # 4-tab shell + evacuation alarm banner
+│   ├── team/                         # TEAM tab (real readings, last 12 h)
 │   └── sync/                         # Supabase service, offline queue service
 │
 └── widgets/                          # Shared: IndustrialButton, StatusBadge, ΔE gauge
@@ -348,14 +332,12 @@ flutter pub get
 
 ### 3. Configure Supabase
 
-Open `lib/core/constants/app_strings.dart` and replace the placeholder values:
-
-```dart
-static const String supabaseUrl = 'https://YOUR_PROJECT.supabase.co';
-static const String supabaseAnonKey = 'YOUR_ANON_KEY';
-```
-
-Create the readings table in your Supabase project using the SQL below:
+1. Put your project URL and **publishable** key in `lib/core/constants/app_strings.dart` (`supabaseUrl`, `supabaseAnonKey`). The publishable key is meant to be in the app; access is enforced by Row Level Security.
+2. In the dashboard, enable **Authentication → Sign In / Providers → Allow anonymous sign-ins**. The app signs each device in anonymously on its first sync.
+3. Create the `dosimeter_logs` table (if new), then apply the migration in [`supabase/migrations/`](supabase/migrations/) (SQL editor, or `supabase db push`). It:
+   - ties every reading to `auth.uid()` and makes readings **insert-only**;
+   - lets a device read its own readings, and everyone's readings from the last 12 hours (TEAM tab);
+   - creates `evacuation_orders` (readable for 24 h, issued as yourself, cleared only by the issuer) and adds it to Realtime.
 
 ```sql
 create table dosimeter_logs (
@@ -369,10 +351,9 @@ create table dosimeter_logs (
   lab_b         numeric,
   created_at    timestamptz default now()
 );
-
--- Enable Row Level Security (recommended for production)
-alter table dosimeter_logs enable row level security;
 ```
+
+> Consider enabling CAPTCHA for anonymous sign-ins in production: anyone with the app can create a session, and any session can broadcast an evacuation order.
 
 ### 4. Run the app
 
@@ -406,8 +387,10 @@ Thresholds are defined in [`lib/core/constants/exposure_thresholds.dart`](lib/co
 
 | Constant | Default | Meaning |
 |---|---|---|
+| `exposureLimitPpm` | `10.0` | The one limit every screen reports against |
 | `safeMaxDeltaE` | `5.0` | ΔE below this → SAFE (< 1 ppm) |
-| `warningMaxDeltaE` | `18.0` | ΔE below this → WARNING (1–19 ppm) |
+| `warningMaxDeltaE` | `11.5` | ΔE at or above this → DANGER (≥ 10 ppm) |
+| `maxBaselineDeviationDeltaE` | `20.0` | Calibration samples further than this from the factory substrate are rejected |
 | `baselineL` | `95.0` | Default unexposed strip L\* value |
 | `baselineA` | `0.0` | Default unexposed strip a\* value |
 | `baselineB` | `5.0` | Default unexposed strip b\* value |
@@ -418,24 +401,22 @@ Thresholds are defined in [`lib/core/constants/exposure_thresholds.dart`](lib/co
 Defined in [`lib/core/vision/color_extractor.dart`](lib/core/vision/color_extractor.dart):
 
 ```dart
-static const double roiFraction = 0.35;  // 35% of width × 35% of height
+static const double roiFraction = 0.2;  // centred square, 20 % of the short side
 ```
 
 Adjust this if the dosimeter reaction zone occupies a different proportion of the frame.
 
 ---
 
-## OSHA Compliance
+## Exposure Limits
 
-Exposure classifications are based on **OSHA 29 CFR 1910.1000 Table Z-2** limits for Hydrogen Sulfide:
+The app reports against a single **10 ppm** limit: the NIOSH REL ceiling and the OSHA construction / shipyard PEL. It is more protective than the OSHA general-industry 20 ppm ceiling (29 CFR 1910.1000 Table Z-2). The 1 ppm alert level matches the ACGIH TLV-TWA.
 
-| Zone | ΔE Range | Estimated ppm | OSHA Status |
+| Tier | ΔE Range | Estimated ppm | Note |
 |---|---|---|---|
-| 🟢 **SAFE** | 0 – 5 | < 1 ppm | Within permissible limits |
-| 🟡 **ELEVATED** | 5 – 18 | 1 – 19 ppm | Approaching OSHA ceiling — monitor closely |
-| 🔴 **DANGER** | ≥ 18 | ≥ 20 ppm | **OSHA ceiling BREACHED — evacuate & report** |
-
-> The OSHA ceiling limit for H₂S is **20 ppm** (maximum peak: 50 ppm for 10 minutes once per 8-hour shift, provided no other measurable exposure occurs).
+| 🟢 **SAFE** | 0 – 5 | < 1 ppm | Within exposure limits |
+| 🟡 **ELEVATED** | 5 – 11.5 | 1 – 10 ppm | Approaching the 10 ppm limit — monitor closely |
+| 🔴 **DANGER** | ≥ 11.5 | ≥ 10 ppm | **Limit reached — leave the area & report** |
 
 ---
 
@@ -447,9 +428,13 @@ H2S Detector/
 ├── ios/              # iOS platform project
 ├── web/              # Web platform assets & manifest
 ├── lib/              # Dart source code (see Architecture above)
+├── supabase/migrations/  # Auth / RLS policies, evacuation_orders table
 ├── test/
-│   ├── vision_engine_test.dart  # Unit tests: sRGB→CIELAB, ΔE, OSHA mapping
-│   └── widget_test.dart         # Widget smoke test
+│   ├── app_functional_test.dart # Pipeline, offline queue, history, screens
+│   ├── facility_map_test.dart   # GPS states, evacuation orders, map card
+│   ├── kinetic_ui_test.dart     # Theme, TEAM roster, LOGS, shell
+│   ├── vision_engine_test.dart  # sRGB→CIELAB, ΔE, status tiers
+│   └── widget_test.dart         # App smoke test
 ├── pubspec.yaml      # Dependencies
 └── README.md         # This file
 ```
@@ -467,9 +452,12 @@ The test suite covers:
 - `sRGB → XYZ → CIELAB` colour space conversion and inverse gamma expansion
 - `ΔE*₇₆` calculation accuracy and zero-delta baseline behaviour
 - Monotonic ppm estimation across exposure thresholds
-- OSHA status mapping across `SAFE`, `WARNING`, and `CRITICAL` / `DANGER` zones
+- Status tiers against the single 10 ppm limit, and baseline rejection
+- Reading history persistence and UTC timestamps
+- Real-location map states, evacuation orders, the TEAM roster from real readings
+- The live Supabase test (RLS, insert-only) runs only with `RUN_LIVE_SUPABASE_TESTS=1`
 - `DosimeterReading` JSON serialization / deserialization integrity for offline queuing
-- Widget smoke test confirming the Riverpod state tree and dashboard render without crash
+- Widget tests for LOGS, TEAM, the shell's calibration gate and the scan result screen
 
 ---
 

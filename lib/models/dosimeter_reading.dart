@@ -59,8 +59,15 @@ class DosimeterReading extends Equatable {
         'lab_l': labL,
         'lab_a': labA,
         'lab_b': labB,
-        'created_at': createdAt.toIso8601String(),
+        'created_at': createdAt.toUtc().toIso8601String(),
       };
+
+  /// Local storage form: [toJson] plus the [synced] flag.
+  Map<String, dynamic> toLocalJson() => {...toJson(), 'synced': synced};
+
+  factory DosimeterReading.fromLocalJson(Map<String, dynamic> json) =>
+      DosimeterReading.fromJson(json)
+          .copyWith(synced: json['synced'] as bool? ?? false);
 
   factory DosimeterReading.fromJson(Map<String, dynamic> json) {
     return DosimeterReading(
@@ -72,7 +79,7 @@ class DosimeterReading extends Equatable {
       labL: (json['lab_l'] as num?)?.toDouble() ?? 0.0,
       labA: (json['lab_a'] as num?)?.toDouble() ?? 0.0,
       labB: (json['lab_b'] as num?)?.toDouble() ?? 0.0,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       synced: true,
     );
   }

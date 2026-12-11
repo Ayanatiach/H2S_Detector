@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/exposure_thresholds.dart';
 import '../../core/theme/kinetic_colors.dart';
 import '../../providers/camera_provider.dart';
 import '../../providers/scan_provider.dart';
@@ -219,6 +220,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       }
 
       if (isCalibrationCapture) {
+        // Reject a strip that is already discoloured: calibrating on it
+        // would make later exposure read as SAFE (OPEN-04).
+        if (!ExposureThresholds.isPlausibleBaseline(
+            reading.labL, reading.labA, reading.labB)) {
+          scanNotifier.clearResult();
+          if (!mounted) return;
+          _showError(AppStrings.baselineRejected);
+          return;
+        }
         // Persist the scanned strip's own LAB as the new baseline
         await baselineNotifier.setBaseline(
           reading.labL,

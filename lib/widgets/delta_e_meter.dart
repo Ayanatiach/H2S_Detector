@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/exposure_thresholds.dart';
+import '../core/theme/app_palette.dart';
 import '../models/exposure_status.dart';
 
 /// An animated arc gauge that displays a ΔE value on a 0–30 scale.
@@ -101,6 +102,7 @@ class _DeltaEMeterState extends State<DeltaEMeter>
                   value: value,
                   maxValue: effectiveMax,
                   color: color,
+                  trackColor: context.palette.border,
                 ),
               ),
               // Centre text
@@ -118,7 +120,7 @@ class _DeltaEMeterState extends State<DeltaEMeter>
                   Text(
                     'ΔE',
                     style: GoogleFonts.inter(
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                       fontSize: widget.size * 0.10,
                       letterSpacing: 1,
                     ),
@@ -146,11 +148,13 @@ class _ArcPainter extends CustomPainter {
     required this.value,
     required this.maxValue,
     required this.color,
+    required this.trackColor,
   });
 
   final double value;
   final double maxValue;
   final Color color;
+  final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -161,7 +165,7 @@ class _ArcPainter extends CustomPainter {
 
     // Track (background arc)
     final trackPaint = Paint()
-      ..color = AppColors.border
+      ..color = trackColor
       ..strokeWidth = 12
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -230,5 +234,8 @@ class _ArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArcPainter old) =>
-      old.value != value || old.color != color || old.maxValue != maxValue;
+      old.value != value ||
+      old.color != color ||
+      old.maxValue != maxValue ||
+      old.trackColor != trackColor;
 }

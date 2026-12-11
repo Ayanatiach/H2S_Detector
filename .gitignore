@@ -49,3 +49,7 @@ app.*.map.json
 
 # Build binaries
 *.apk
+
+# Supabase CLI link state
+supabase/.temp/
+supabase/.branches/

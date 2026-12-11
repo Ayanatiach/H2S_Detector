@@ -1,8 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../features/sync/supabase_service.dart';
+import '../../../models/dosimeter_reading.dart';
 import '../../../models/exposure_status.dart';
 import '../../../providers/readings_provider.dart';
+import '../../../providers/sync_provider.dart';
 import '../../../providers/worker_provider.dart';
 import '../models/team_member.dart';
 
@@ -14,12 +18,22 @@ enum TeamFilter {
 
 class TeamState {
   const TeamState({
-    required this.members,
+    this.members = const [],
     this.filter = TeamFilter.all,
+    this.isLoading = false,
+    this.isCloudAvailable = false,
+    this.error,
+    this.lastUpdated,
   });
 
   final List<TeamMember> members;
   final TeamFilter filter;
+  final bool isLoading;
+
+  /// False when Supabase isn't configured: only this device is listed.
+  final bool isCloudAvailable;
+  final String? error;
+  final DateTime? lastUpdated;
 
   List<TeamMember> get filteredMembers {
     switch (filter) {
@@ -27,9 +41,7 @@ class TeamState {
         return members;
       case TeamFilter.warning:
         return members
-            .where((m) =>
-                m.status == ExposureStatus.warning ||
-                m.status == ExposureStatus.critical)
+            .where((m) => m.status != ExposureStatus.safe)
             .toList();
       case TeamFilter.safe:
         return members.where((m) => m.status == ExposureStatus.safe).toList();
@@ -39,183 +51,144 @@ class TeamState {
   int get safeCount =>
       members.where((m) => m.status == ExposureStatus.safe).length;
 
-  int get warningCount => members
-      .where((m) =>
-          m.status == ExposureStatus.warning ||
-          m.status == ExposureStatus.critical)
-      .length;
+  int get warningCount =>
+      members.where((m) => m.status != ExposureStatus.safe).length;
 
-  double get averageShiftDose {
-    if (members.isEmpty) return 0.0;
-    final total =
-        members.fold<double>(0.0, (acc, item) => acc + item.shiftDosePpmH);
-    return total / members.length;
-  }
+  /// Highest reading of anyone in the shift window (0 with no members).
+  double get peakPpm =>
+      members.fold<double>(0.0, (acc, m) => m.peakPpm > acc ? m.peakPpm : acc);
 
   TeamState copyWith({
     List<TeamMember>? members,
     TeamFilter? filter,
+    bool? isLoading,
+    bool? isCloudAvailable,
+    String? error,
+    bool clearError = false,
+    DateTime? lastUpdated,
   }) {
     return TeamState(
       members: members ?? this.members,
       filter: filter ?? this.filter,
+      isLoading: isLoading ?? this.isLoading,
+      isCloudAvailable: isCloudAvailable ?? this.isCloudAvailable,
+      error: clearError ? null : (error ?? this.error),
+      lastUpdated: lastUpdated ?? this.lastUpdated,
     );
   }
 }
 
 final teamProvider = StateNotifierProvider<TeamNotifier, TeamState>((ref) {
-  return TeamNotifier(ref);
+  return TeamNotifier(ref, ref.watch(supabaseServiceProvider));
 });
 
+/// Builds the team roster from real readings: every worker who uploaded a
+/// scan in the last 12 hours (Supabase), plus this device's local readings
+/// so you are listed even offline.
+///
+/// Replaces a hard-coded roster of eight fictional workers whose statuses
+/// contradicted the app's own thresholds (OPEN-02), and a "shift dose" that
+/// was really an exponential moving average (OPEN-15).
 class TeamNotifier extends StateNotifier<TeamState> {
-  TeamNotifier(this.ref) : super(_createInitialState(ref)) {
-    // Listen to live readings to update the primary worker's badge in real-time
-    ref.listen(latestReadingProvider, (previous, next) {
-      if (next != null) {
-        _updateCurrentWorkerReading(next.estimatedPpm, next.status);
-      }
-    });
+  TeamNotifier(this._ref, this._service)
+      : super(TeamState(isCloudAvailable: _service != null)) {
+    _rebuild();
+    _ref.listen(readingsHistoryProvider, (_, __) => _rebuild());
   }
 
-  final Ref ref;
+  final Ref _ref;
+  final SupabaseService? _service;
+  List<DosimeterReading> _remote = const [];
+  Timer? _poll;
+
+  static const Duration pollInterval = Duration(seconds: 60);
 
   void setFilter(TeamFilter filter) {
     state = state.copyWith(filter: filter);
   }
 
-  void _updateCurrentWorkerReading(double ppm, ExposureStatus status) {
-    final updated = state.members.map((m) {
-      if (m.id == 'WRK-CURRENT') {
-        return TeamMember(
-          id: m.id,
-          badgeId: m.badgeId,
-          name: m.name,
-          initials: m.initials,
-          role: m.role,
-          zoneName: m.zoneName,
-          currentPpm: ppm,
-          shiftDosePpmH: (m.shiftDosePpmH * 0.8) + (ppm * 0.2),
-          status: status,
-          avatarColor: m.avatarColor,
-        );
-      }
-      return m;
-    }).toList();
-
-    state = state.copyWith(members: updated);
+  /// Polls the cloud while the TEAM tab is visible.
+  void setVisible(bool visible) {
+    _poll?.cancel();
+    _poll = null;
+    if (!visible || _service == null) return;
+    refresh();
+    _poll = Timer.periodic(pollInterval, (_) => refresh());
   }
 
-  static TeamState _createInitialState(Ref ref) {
-    String currentWorkerId;
+  Future<void> refresh() async {
+    final service = _service;
+    if (service == null || state.isLoading) return;
+    if (!_ref.read(isOnlineProvider)) {
+      state = state.copyWith(error: 'Offline — showing your readings only');
+      return;
+    }
+    state = state.copyWith(isLoading: true);
     try {
-      currentWorkerId = ref.read(workerIdProvider);
-    } catch (_) {
-      currentWorkerId = 'WRK-9418';
+      final remote = await service.fetchTeamReadings();
+      if (!mounted) return;
+      _remote = remote;
+      state = state.copyWith(
+        isLoading: false,
+        clearError: true,
+        lastUpdated: DateTime.now(),
+      );
+      _rebuild();
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Could not load team readings',
+      );
+    }
+  }
+
+  void _rebuild() {
+    final myId = _ref.read(workerIdProvider);
+    final cutoff = DateTime.now().subtract(SupabaseService.shiftWindow);
+    final byId = <String, DosimeterReading>{
+      for (final r in _remote) r.id: r,
+      for (final r in _ref.read(readingsHistoryProvider)) r.id: r,
+    };
+    final byWorker = <String, List<DosimeterReading>>{};
+    for (final r in byId.values) {
+      if (r.createdAt.isBefore(cutoff)) continue;
+      byWorker.putIfAbsent(r.workerId, () => []).add(r);
     }
 
-    final latestReading = ref.read(latestReadingProvider);
-    final myPpm = latestReading?.estimatedPpm ?? 0.08;
-    final myStatus = latestReading?.status ?? ExposureStatus.safe;
+    final members = byWorker.entries.map((e) {
+      final readings = e.value
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final latest = readings.first;
+      final peak = readings.fold<double>(
+          0.0, (acc, r) => r.estimatedPpm > acc ? r.estimatedPpm : acc);
+      return TeamMember(
+        workerId: e.key,
+        label: workerLabel(e.key),
+        isCurrentUser: e.key == myId,
+        latestPpm: latest.estimatedPpm,
+        peakPpm: peak,
+        status: latest.status,
+        lastScanAt: latest.createdAt,
+        scanCount: readings.length,
+      );
+    }).toList()
+      // You first, then the most at-risk, then most recent.
+      ..sort((a, b) {
+        if (a.isCurrentUser != b.isCurrentUser) {
+          return a.isCurrentUser ? -1 : 1;
+        }
+        final byStatus = b.status.index.compareTo(a.status.index);
+        if (byStatus != 0) return byStatus;
+        return b.lastScanAt.compareTo(a.lastScanAt);
+      });
 
-    final initialList = [
-      TeamMember(
-        id: 'WRK-CURRENT',
-        badgeId: '#DOS-9418-H2S',
-        name: 'You ($currentWorkerId)',
-        initials: 'ME',
-        role: 'Lead Operator',
-        zoneName: 'ZONE 03: AUX TURBINES',
-        currentPpm: myPpm,
-        shiftDosePpmH: 0.12,
-        status: myStatus,
-        avatarColor: const Color(0xFFFF5500),
-      ),
-      const TeamMember(
-        id: 'wrk_02',
-        badgeId: 'RAD-891',
-        name: 'D. Vance',
-        initials: 'DV',
-        role: 'Containment Specialist',
-        zoneName: 'ZONE 04: CONTAINMENT 2',
-        currentPpm: 0.62,
-        shiftDosePpmH: 0.38,
-        status: ExposureStatus.warning,
-        avatarColor: Color(0xFFFF5708),
-      ),
-      const TeamMember(
-        id: 'wrk_03',
-        badgeId: 'RAD-112',
-        name: 'S. Chen',
-        initials: 'SC',
-        role: 'Turbine Tech',
-        zoneName: 'ZONE 03: AUX TURBINES',
-        currentPpm: 0.15,
-        shiftDosePpmH: 0.14,
-        status: ExposureStatus.warning,
-        avatarColor: Color(0xFFF59E0B),
-      ),
-      const TeamMember(
-        id: 'wrk_04',
-        badgeId: 'RAD-009',
-        name: 'M. Torres',
-        initials: 'MT',
-        role: 'QA Inspector',
-        zoneName: 'ZONE 01: ADMIN / QA',
-        currentPpm: 0.01,
-        shiftDosePpmH: 0.04,
-        status: ExposureStatus.safe,
-        avatarColor: Color(0xFF00C48C),
-      ),
-      const TeamMember(
-        id: 'wrk_05',
-        badgeId: 'RAD-404',
-        name: 'A. Kowalski',
-        initials: 'AK',
-        role: 'Piping Specialist',
-        zoneName: 'ZONE 04: CONTAINMENT 2',
-        currentPpm: 0.58,
-        shiftDosePpmH: 0.31,
-        status: ExposureStatus.warning,
-        avatarColor: Color(0xFFFF7033),
-      ),
-      const TeamMember(
-        id: 'wrk_06',
-        badgeId: 'RAD-221',
-        name: 'R. Lewis',
-        initials: 'RL',
-        role: 'Scrubber Operator',
-        zoneName: 'ZONE 02: H2S STRIPPER',
-        currentPpm: 0.04,
-        shiftDosePpmH: 0.09,
-        status: ExposureStatus.safe,
-        avatarColor: Color(0xFF10B981),
-      ),
-      const TeamMember(
-        id: 'wrk_07',
-        badgeId: 'RAD-734',
-        name: 'E. Wright',
-        initials: 'EW',
-        role: 'Safety Officer',
-        zoneName: 'ZONE 05: DECON AIRLOCK',
-        currentPpm: 0.02,
-        shiftDosePpmH: 0.05,
-        status: ExposureStatus.safe,
-        avatarColor: Color(0xFF00B4D8),
-      ),
-      const TeamMember(
-        id: 'wrk_08',
-        badgeId: 'RAD-556',
-        name: 'N. Lopez',
-        initials: 'NL',
-        role: 'Electrical Tech',
-        zoneName: 'ZONE 01: ADMIN / QA',
-        currentPpm: 0.01,
-        shiftDosePpmH: 0.03,
-        status: ExposureStatus.safe,
-        avatarColor: Color(0xFF34D399),
-      ),
-    ];
+    if (mounted) state = state.copyWith(members: members);
+  }
 
-    return TeamState(members: initialList);
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
   }
 }

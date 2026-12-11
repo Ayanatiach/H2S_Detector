@@ -21,11 +21,11 @@ abstract final class AppColors {
   static const Color safe = Color(0xFF00E676);
   static const Color safeBackground = Color(0xFF002E1A);
 
-  /// Warning — 5.0 ≤ ΔE < 18.0  (1–19 ppm)
+  /// Warning — 5.0 ≤ ΔE < 11.5  (1–10 ppm)
   static const Color warning = Color(0xFFFFD600);
   static const Color warningBackground = Color(0xFF2E2700);
 
-  /// Critical — ΔE ≥ 18.0  (≥20 ppm, OSHA ceiling breached)
+  /// Critical — ΔE ≥ 11.5  (≥ 10 ppm exposure limit)
   static const Color critical = Color(0xFFFF1744);
   static const Color criticalBackground = Color(0xFF2E0008);
 

@@ -53,13 +53,14 @@ void main() {
       expect(ExposureThresholds.statusFromDeltaE(4.9), ExposureStatus.safe);
     });
 
-    test('DeltaE between 5.0 and 17.9 is mapped to Warning status', () {
+    test('DeltaE between 5.0 and 11.49 (1–10 ppm) is mapped to Warning status', () {
       expect(ExposureThresholds.statusFromDeltaE(5.0), ExposureStatus.warning);
-      expect(ExposureThresholds.statusFromDeltaE(12.0), ExposureStatus.warning);
-      expect(ExposureThresholds.statusFromDeltaE(17.9), ExposureStatus.warning);
+      expect(ExposureThresholds.statusFromDeltaE(8.0), ExposureStatus.warning);
+      expect(ExposureThresholds.statusFromDeltaE(11.49), ExposureStatus.warning);
     });
 
-    test('DeltaE >= 18.0 is mapped to Critical status', () {
+    test('DeltaE >= 11.5 (10 ppm limit) is mapped to Critical status', () {
+      expect(ExposureThresholds.statusFromDeltaE(11.5), ExposureStatus.critical);
       expect(ExposureThresholds.statusFromDeltaE(18.0), ExposureStatus.critical);
       expect(ExposureThresholds.statusFromDeltaE(25.0), ExposureStatus.critical);
     });
@@ -77,7 +78,7 @@ void main() {
     });
 
     test('Calibration equation continues beyond 50 ppm up to 90+ ppm without ceiling capping', () {
-      // ΔE = 18.0 -> 20.0 ppm (OSHA Ceiling threshold)
+      // ΔE = 18.0 -> 20.0 ppm (curve knee)
       expect(ExposureThresholds.estimatePpm(18.0), closeTo(20.0, 0.01));
 
       // ΔE = 30.0 -> 50.0 ppm (OSHA 10-min Peak threshold)
@@ -138,7 +139,9 @@ void main() {
       expect(reconstructed.labL, original.labL);
       expect(reconstructed.labA, original.labA);
       expect(reconstructed.labB, original.labB);
-      expect(reconstructed.createdAt, original.createdAt);
+      // Same instant; parsed back as local time for display.
+      expect(reconstructed.createdAt.isAtSameMomentAs(original.createdAt),
+          isTrue);
       expect(reconstructed.synced, isTrue);
     });
   });

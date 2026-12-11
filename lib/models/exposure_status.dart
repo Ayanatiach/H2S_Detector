@@ -3,13 +3,13 @@ import '../core/constants/app_colors.dart';
 
 /// Represents the OSHA-mapped exposure severity derived from ΔE computation.
 enum ExposureStatus {
-  /// ΔE < 5.0 → estimated <1 ppm cumulative exposure.
+  /// ΔE < 5.0 → estimated < 1 ppm.
   safe,
 
-  /// 5.0 ≤ ΔE < 18.0 → estimated 1–19 ppm cumulative exposure.
+  /// 5.0 ≤ ΔE < 11.5 → estimated 1 – 10 ppm.
   warning,
 
-  /// ΔE ≥ 18.0 → ≥20 ppm — OSHA 8-hr ceiling breached.
+  /// ΔE ≥ 11.5 → ≥ 10 ppm — exposure limit reached.
   critical,
 }
 
@@ -27,17 +27,17 @@ extension ExposureStatusX on ExposureStatus {
   String get ppmRange {
     return switch (this) {
       ExposureStatus.safe => '< 1 ppm',
-      ExposureStatus.warning => '1 – 19 ppm',
-      ExposureStatus.critical => '≥ 20 ppm',
+      ExposureStatus.warning => '1 – 10 ppm',
+      ExposureStatus.critical => '≥ 10 ppm',
     };
   }
 
   /// Detailed regulatory note.
   String get regulatoryNote {
     return switch (this) {
-      ExposureStatus.safe => 'Within OSHA permissible limits',
-      ExposureStatus.warning => 'Approaching OSHA ceiling — monitor closely',
-      ExposureStatus.critical => 'OSHA ceiling BREACHED — evacuate & report',
+      ExposureStatus.safe => 'Below 1 ppm — within exposure limits',
+      ExposureStatus.warning => 'Approaching the 10 ppm limit — monitor closely',
+      ExposureStatus.critical => '10 ppm limit REACHED — leave the area & report',
     };
   }
 

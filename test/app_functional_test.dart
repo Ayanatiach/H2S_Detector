@@ -6,16 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 import 'package:h2s_sentinel/core/constants/app_strings.dart';
 import 'package:h2s_sentinel/core/constants/exposure_thresholds.dart';
-import 'package:h2s_sentinel/core/vision/cielab_engine.dart';
+import 'package:h2s_sentinel/core/vision/delta_e_calculator.dart';
 import 'package:h2s_sentinel/core/vision/lighting_analyzer.dart';
-import 'package:h2s_sentinel/features/dashboard/dashboard_screen.dart';
-import 'package:h2s_sentinel/features/dashboard/exposure_chart_card.dart';
+import 'package:h2s_sentinel/features/dashboard/views/gas_detector_graph_screen.dart';
 import 'package:h2s_sentinel/features/scanner/scan_result_screen.dart';
 import 'package:h2s_sentinel/features/scanner/scanner_overlay.dart';
+import 'package:h2s_sentinel/features/shell/main_shell.dart';
 import 'package:h2s_sentinel/features/sync/offline_queue_service.dart';
 import 'package:h2s_sentinel/features/sync/supabase_service.dart';
 import 'package:h2s_sentinel/models/dosimeter_reading.dart';
@@ -28,65 +28,66 @@ import 'package:h2s_sentinel/providers/worker_provider.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('1. Synthetic Image & CIELabEngine Pipeline', () {
-    test('Pure white image produces DeltaE ~ 0 and SAFE alert', () {
-      final image = img.Image(width: 80, height: 80);
-      img.fill(image, color: img.ColorRgb8(255, 255, 255));
-      final bytes = Uint8List.fromList(img.encodeJpg(image));
+  group('1. Synthetic Image → ROI → CIELAB → ΔE pipeline (the app\'s own)', () {
+    // Previously this group tested CIELabEngine, a duplicate pipeline the
+    // app never used. These go through decodeAndSampleFrame + DeltaECalculator
+    // exactly as ScanNotifier does.
+    Uint8List solid(int r, int g, int b) {
+      final image = img.Image(width: 120, height: 120);
+      img.fill(image, color: img.ColorRgb8(r, g, b));
+      return Uint8List.fromList(img.encodeJpg(image, quality: 100));
+    }
 
-      final result = CIELabEngine.analyzeImage(bytes);
+    // "Calibrate" on a clean off-white strip, like the app does.
+    final cleanFrame = decodeAndSampleFrame(solid(245, 243, 236));
+    final baseline = DeltaECalculator.computeBaseline(cleanFrame.roi);
 
-      expect(result.deltaE, lessThan(kSafeMaxDeltaE));
-      expect(result.alert, kAlertSafe);
-      expect(result.lab.l, closeTo(100.0, 1.0));
-      expect(result.srgbSample.pixelCount, 50 * 50);
+    DeltaEResult scan(int r, int g, int b) => DeltaECalculator.compute(
+          decodeAndSampleFrame(solid(r, g, b)).roi,
+          baselineL: baseline.l,
+          baselineA: baseline.a,
+          baselineB: baseline.b,
+        );
+
+    test('Clean strip is a plausible baseline and scans as SAFE', () {
+      expect(
+          ExposureThresholds.isPlausibleBaseline(
+              baseline.l, baseline.a, baseline.b),
+          isTrue);
+      final r = scan(245, 243, 236);
+      expect(r.deltaE, lessThan(1.0));
+      expect(r.status, ExposureStatus.safe);
     });
 
-    test('Discolored exposed strip (pale tan) produces WARNING alert', () {
-      final image = img.Image(width: 80, height: 80);
-      // Pale tan strip: moderate lightness shift, warm chroma
-      img.fill(image, color: img.ColorRgb8(240, 235, 218));
-      final bytes = Uint8List.fromList(img.encodeJpg(image));
-
-      final result = CIELabEngine.analyzeImage(bytes);
-
-      expect(result.deltaE, greaterThanOrEqualTo(kSafeMaxDeltaE));
-      expect(result.deltaE, lessThan(kWarningMaxDeltaE));
-      expect(result.alert, kAlertWarning);
+    test('Moderately discoloured strip scans as ELEVATED', () {
+      final r = scan(228, 220, 200);
+      expect(r.status, ExposureStatus.warning,
+          reason: 'ΔE ${r.deltaE.toStringAsFixed(2)}');
+      expect(r.estimatedPpm, inInclusiveRange(1.0, 10.0));
     });
 
-    test('Severely exposed strip (dark charcoal/black) produces DANGER alert',
-        () {
-      final image = img.Image(width: 80, height: 80);
-      img.fill(image, color: img.ColorRgb8(35, 30, 25));
-      final bytes = Uint8List.fromList(img.encodeJpg(image));
-
-      final result = CIELabEngine.analyzeImage(bytes);
-
-      expect(result.deltaE, greaterThanOrEqualTo(kWarningMaxDeltaE));
-      expect(result.alert, kAlertDanger);
-      expect(result.lab.l, lessThan(20.0));
+    test('Dark strip scans as DANGER (≥ 10 ppm)', () {
+      final r = scan(35, 30, 25);
+      expect(r.status, ExposureStatus.critical);
+      expect(r.estimatedPpm, greaterThanOrEqualTo(10.0));
+      expect(r.lab.l, lessThan(20.0));
     });
 
-    test('calculateExposure with Flutter Color produces consistent alerts', () {
-      // Clean white: safe
-      final whiteResult =
-          CIELabEngine.calculateExposureWithAlert(const Color(0xFFFFFFFF));
-      expect(whiteResult.deltaE, closeTo(0.0, 0.5));
-      expect(whiteResult.alert, kAlertSafe);
+    test('Exposed or dark strip is rejected as a calibration baseline', () {
+      final dark = DeltaECalculator.computeBaseline(
+          decodeAndSampleFrame(solid(120, 105, 80)).roi);
+      expect(ExposureThresholds.isPlausibleBaseline(dark.l, dark.a, dark.b),
+          isFalse);
+    });
 
-      // Warning color (intermediate lead sulfide precipitate)
-      final warningResult =
-          CIELabEngine.calculateExposureWithAlert(const Color(0xFFEDE4D2));
-      expect(warningResult.alert, kAlertWarning);
-      expect(warningResult.deltaE,
-          inInclusiveRange(kSafeMaxDeltaE, kWarningMaxDeltaE));
-
-      // Danger color (dense lead sulfide precipitate)
-      final dangerResult =
-          CIELabEngine.calculateExposureWithAlert(const Color(0xFF32281E));
-      expect(dangerResult.alert, kAlertDanger);
-      expect(dangerResult.deltaE, greaterThanOrEqualTo(kWarningMaxDeltaE));
+    test('Status tiers use the single 10 ppm limit', () {
+      expect(ExposureThresholds.exposureLimitPpm, 10.0);
+      expect(ExposureThresholds.estimatePpm(ExposureThresholds.warningMaxDeltaE),
+          closeTo(10.0, 1e-9));
+      expect(ExposureThresholds.statusFromDeltaE(4.99), ExposureStatus.safe);
+      expect(ExposureThresholds.statusFromDeltaE(11.49), ExposureStatus.warning);
+      expect(ExposureThresholds.statusFromDeltaE(11.5), ExposureStatus.critical);
+      expect(ExposureStatus.critical.ppmRange, '≥ 10 ppm');
     });
   });
 
@@ -174,11 +175,68 @@ void main() {
     });
   });
 
+  group('3b. Reading history persistence (OPEN-07) and timestamps', () {
+    // ignore: deprecated_member_use, invalid_use_of_protected_member
+    List<DosimeterReading> items(ReadingsHistoryNotifier n) => n.debugState;
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    DosimeterReading reading(String id, {Duration age = Duration.zero}) =>
+        DosimeterReading(
+          id: id,
+          workerId: 'w-persist',
+          deltaE: 2,
+          estimatedPpm: 0.36,
+          status: ExposureStatus.safe,
+          labL: 93,
+          labA: 0.4,
+          labB: 5.5,
+          createdAt: DateTime.now().subtract(age),
+        );
+
+    test('history survives a restart (new notifier reloads it)', () async {
+      final p1 = reading('p-1', age: const Duration(minutes: 2));
+      final p2 = reading('p-2');
+      final first = ReadingsHistoryNotifier();
+      await Future<void>.delayed(Duration.zero); // let it load
+      first.add(p1);
+      first.add(p2);
+      first.updateSyncStatus(p1.copyWith(synced: true));
+      await Future<void>.delayed(Duration.zero);
+
+      final second = ReadingsHistoryNotifier();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(items(second).map((r) => r.id), ['p-2', 'p-1']);
+      expect(items(second).last.synced, isTrue);
+    });
+
+    test('mergeRemote adds cloud readings, marks known ones synced, '
+        'drops readings older than 30 days', () async {
+      final n = ReadingsHistoryNotifier(persist: false);
+      n.add(reading('local-1'));
+      n.mergeRemote([
+        reading('local-1').copyWith(synced: true),
+        reading('remote-1', age: const Duration(hours: 2)).copyWith(synced: true),
+        reading('ancient', age: const Duration(days: 40)),
+      ]);
+      expect(items(n).map((r) => r.id), ['local-1', 'remote-1']);
+      expect(items(n).first.synced, isTrue);
+    });
+
+    test('created_at is sent as UTC with a zone marker (BUG-027)', () {
+      final local = DateTime(2026, 12, 1, 15, 30);
+      final json = reading('t').copyWith(createdAt: local).toJson();
+      final sent = json['created_at'] as String;
+      expect(sent.endsWith('Z'), isTrue);
+      expect(DateTime.parse(sent).isAtSameMomentAs(local), isTrue);
+      final back = DosimeterReading.fromJson(json);
+      expect(back.createdAt.isAtSameMomentAs(local), isTrue);
+    });
+  });
+
   group('4. Live Supabase Service Integration', () {
     late SupabaseClient client;
     late SupabaseService service;
     final testWorkerId = 'virt-test-${DateTime.now().millisecondsSinceEpoch}';
-    const testReadingId = '44444444-4444-4444-4444-444444444444';
 
     setUpAll(() {
       // TestWidgetsFlutterBinding mocks HTTP by default; enable real HTTP for live DB test
@@ -191,10 +249,12 @@ void main() {
       service = SupabaseService(client);
     });
 
-    test('Live insertReading, fetchReadings, and upsert update to Supabase',
+    test(
+        'Live: anonymous sign-in, insert, read back; re-send is ignored; '
+        'signed-out client sees nothing',
         () async {
       final reading = DosimeterReading(
-        id: testReadingId,
+        id: const Uuid().v4(),
         workerId: testWorkerId,
         deltaE: 6.4,
         estimatedPpm: 3.5,
@@ -202,54 +262,46 @@ void main() {
         labL: 89.2,
         labA: 1.5,
         labB: 7.8,
-        createdAt: DateTime.now().toUtc(),
+        createdAt: DateTime.now(),
       );
 
+      // 1. Insert (signs in anonymously first)
+      final inserted = await service.insertReading(reading);
+      expect(inserted.synced, isTrue);
+
+      // 2. Read back own readings
+      final fetched = await service.fetchOwnReadings();
+      final row = fetched.firstWhere((r) => r.id == reading.id);
+      expect(row.status, ExposureStatus.warning);
+      expect(row.estimatedPpm, closeTo(3.5, 0.01));
+      expect(row.createdAt.difference(reading.createdAt).inSeconds.abs(),
+          lessThan(2),
+          reason: 'timestamps must round-trip without a timezone shift');
+
+      // 3. Re-sending the same id must not overwrite it (insert-only RLS)
+      await service.insertReading(reading.copyWith(
+          estimatedPpm: 21.0, status: ExposureStatus.critical));
+      final again = (await service.fetchOwnReadings())
+          .firstWhere((r) => r.id == reading.id);
+      expect(again.status, ExposureStatus.warning);
+
+      // 4. Without a session the public key can't read readings at all
+      final anonClient =
+          SupabaseClient(AppStrings.supabaseUrl, AppStrings.supabaseAnonKey);
+      Object? anonError;
+      List<dynamic> anonRows = const [];
       try {
-        // 1. Insert
-        final inserted = await service.insertReading(reading);
-        expect(inserted.synced, isTrue);
-
-        // 2. Fetch
-        final fetched = await service.fetchReadings(testWorkerId);
-        expect(fetched, isNotEmpty);
-        expect(fetched.first.id, testReadingId);
-        expect(fetched.first.status, ExposureStatus.warning);
-        expect(fetched.first.estimatedPpm, closeTo(3.5, 0.01));
-
-        // 3. Upsert (update with new values)
-        final updatedReading = reading.copyWith(
-          deltaE: 19.5,
-          estimatedPpm: 21.0,
-          status: ExposureStatus.critical,
-        );
-        final updated = await service.insertReading(updatedReading);
-        expect(updated.synced, isTrue);
-
-        final fetchedUpdated = await service.fetchReadings(testWorkerId);
-        expect(fetchedUpdated.first.status, ExposureStatus.critical);
-        expect(fetchedUpdated.first.deltaE, closeTo(19.5, 0.01));
-      } catch (e, st) {
-        debugPrint('Supabase test error: $e\n$st');
-        rethrow;
-      } finally {
-        // Clean up test row if admin secret key is provided via environment
-        final secretKey = Platform.environment['SUPABASE_SECRET_KEY'];
-        if (secretKey != null && secretKey.isNotEmpty) {
-          await http.delete(
-            Uri.parse(
-                '${AppStrings.supabaseUrl}/rest/v1/${AppStrings.supabaseTable}?id=eq.$testReadingId'),
-            headers: {
-              'apikey': secretKey,
-              'Authorization': 'Bearer $secretKey',
-            },
-          );
-        }
+        anonRows = await anonClient.from(AppStrings.supabaseTable).select();
+      } catch (e) {
+        anonError = e;
       }
+      expect(anonError != null || anonRows.isEmpty, isTrue);
     });
   },
-      // This group writes to the production `dosimeter_logs` table and needs
-      // network access, so it must not run on every `flutter test`.
+      // This group writes to the production `dosimeter_logs` table (as a new
+      // anonymous user) and needs network access, so it must not run on
+      // every `flutter test`. Rows are append-only under RLS: delete test
+      // rows from the dashboard if needed.
       skip: Platform.environment['RUN_LIVE_SUPABASE_TESTS'] == '1'
           ? false
           : 'Hits the live Supabase project; set RUN_LIVE_SUPABASE_TESTS=1 to run.');
@@ -261,7 +313,7 @@ void main() {
     // test timeout.
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    testWidgets('Dashboard renders populated reading and warning status card',
+    testWidgets('LOGS renders the latest reading against the 10 ppm limit',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
@@ -269,46 +321,42 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final reading = DosimeterReading(
-        id: 'dash-test-1',
+        id: 'logs-test-1',
         workerId: 'test-worker-99',
-        deltaE: 12.0,
-        estimatedPpm: 10.5,
+        deltaE: 8.0,
+        estimatedPpm: 4.2,
         status: ExposureStatus.warning,
         labL: 82.0,
         labA: 4.0,
         labB: 11.0,
-        createdAt: DateTime.now().toUtc(),
+        createdAt: DateTime.now(),
         synced: true,
       );
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            workerIdProvider.overrideWithValue('test-worker-99'),
+            workerIdProvider.overrideWithValue('1a2b3c4d-0000'),
             readingsHistoryProvider.overrideWith((ref) {
-              final notifier = ReadingsHistoryNotifier();
+              final notifier = ReadingsHistoryNotifier(persist: false);
               notifier.add(reading);
               return notifier;
             }),
           ],
-          child: const MaterialApp(
-            home: DashboardScreen(),
-          ),
+          child: const MaterialApp(home: GasDetectorGraphScreen()),
         ),
       );
-
       await tester.pumpAndSettle();
 
-      // Top bar app title
-      expect(find.text(AppStrings.appName.toUpperCase()), findsOneWidget);
-
-      // Header card displays current status and estimated ppm
-      expect(find.text('CURRENT STATUS'), findsOneWidget);
-      expect(find.text('10.5 ppm'), findsWidgets);
-      expect(find.text('ELEVATED'), findsWidgets);
-
-      // Scan CTA button
-      expect(find.text(AppStrings.scanNewReading), findsOneWidget);
+      expect(find.text('4.20'), findsWidgets);
+      expect(find.text('ELEVATED / WARN'), findsOneWidget);
+      expect(find.text('42% OF LIMIT'), findsWidgets);
+      expect(find.text('EXPOSURE LIMIT: 10 PPM'), findsOneWidget);
+      expect(find.text('WRK-1A2B'), findsOneWidget);
+      // None of the fabricated sensor data is left.
+      expect(find.text('SENSOR TEMP'), findsNothing);
+      expect(find.text('H2S SENSOR OK'), findsNothing);
+      expect(find.text('CEILING: 20.0 PPM'), findsNothing);
     });
 
     testWidgets(
@@ -369,92 +417,51 @@ void main() {
       expect(find.text(AppStrings.discardReading), findsOneWidget);
     });
 
-    testWidgets(
-        'ExposureChartCard scales up dynamically to 90 ppm with peak callout badge and metric toggle',
+    testWidgets('LOGS peak tile reports a 90 ppm reading as LIMIT REACHED',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final r1 = DosimeterReading(
-        id: 'r-1',
-        workerId: 'w-high',
-        deltaE: 3.0,
-        estimatedPpm: 0.5,
-        status: ExposureStatus.safe,
-        labL: 94.0,
-        labA: 0.2,
-        labB: 4.8,
-        createdAt: DateTime.utc(2026, 9, 4, 8, 0),
-      );
-
-      final r2 = DosimeterReading(
-        id: 'r-2',
-        workerId: 'w-high',
-        deltaE: 25.0,
-        estimatedPpm: 37.5,
-        status: ExposureStatus.critical,
-        labL: 70.0,
-        labA: 6.0,
-        labB: 12.0,
-        createdAt: DateTime.utc(2026, 9, 4, 9, 30),
-      );
-
-      // High reading at 90.0 ppm (deltaE = 46.0)
-      final r3 = DosimeterReading(
-        id: 'r-3',
-        workerId: 'w-high',
-        deltaE: 46.0,
-        estimatedPpm: 90.0,
-        status: ExposureStatus.critical,
-        labL: 45.0,
-        labA: 11.0,
-        labB: 20.0,
-        createdAt: DateTime.utc(2026, 9, 4, 11, 0),
-      );
+      DosimeterReading r(String id, double ppm, ExposureStatus st, int minAgo) =>
+          DosimeterReading(
+            id: id,
+            workerId: 'w-high',
+            deltaE: ExposureThresholds.deltaEFromPpm(ppm),
+            estimatedPpm: ppm,
+            status: st,
+            labL: 60,
+            labA: 5,
+            labB: 12,
+            createdAt: DateTime.now().subtract(Duration(minutes: minAgo)),
+          );
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            workerIdProvider.overrideWithValue('w-high'),
             readingsHistoryProvider.overrideWith((ref) {
-              final notifier = ReadingsHistoryNotifier();
-              notifier.add(r1);
-              notifier.add(r2);
-              notifier.add(r3);
-              return notifier;
+              final n = ReadingsHistoryNotifier(persist: false);
+              n.add(r('r-1', 0.5, ExposureStatus.safe, 120));
+              n.add(r('r-2', 90.0, ExposureStatus.critical, 60));
+              n.add(r('r-3', 2.0, ExposureStatus.warning, 5));
+              return n;
             }),
           ],
-          child: const MaterialApp(
-            home: Scaffold(
-              body: Padding(
-                padding: EdgeInsets.all(16.0),
-                child: ExposureChartCard(),
-              ),
-            ),
-          ),
+          child: const MaterialApp(home: GasDetectorGraphScreen()),
         ),
       );
-
       await tester.pumpAndSettle();
 
-      // Verify peak badge in header showing 90.0 PPM
-      expect(find.text('PEAK 90.0 PPM'), findsOneWidget);
-
-      // Verify metric toggle buttons exist
-      expect(find.text('PPM'), findsOneWidget);
-      expect(find.text('ΔE'), findsOneWidget);
-
-      // Tap on ΔE toggle to switch view
-      await tester.tap(find.text('ΔE'));
-      await tester.pumpAndSettle();
-
-      // In ΔE mode, peak badge displays 46.0 ΔE
-      expect(find.text('PEAK 46.0 ΔE'), findsOneWidget);
+      expect(find.text('PEAK (12H)'), findsOneWidget);
+      expect(find.text('90.00'), findsOneWidget);
+      expect(find.text('LIMIT REACHED'), findsOneWidget);
+      expect(find.text('SCANS (12H)'), findsOneWidget);
     });
 
     testWidgets(
-        'Uncalibrated worker clicking scan reading triggers calibration prompt dialog with Back and Calibrate',
+        'Uncalibrated worker tapping SCAN gets the calibration prompt with BACK and CALIBRATE',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
@@ -465,39 +472,33 @@ void main() {
         ProviderScope(
           overrides: [
             workerIdProvider.overrideWithValue('test-worker-uncalibrated'),
-            // Uncalibrated default baseline
             baselineProvider.overrideWith((ref) => BaselineNotifier()),
           ],
-          child: const MaterialApp(
-            home: DashboardScreen(),
-          ),
+          child: const MaterialApp(home: MainShellScreen(initialIndex: 3)),
         ),
       );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-      await tester.pumpAndSettle();
+      expect(find.text('NOT CALIBRATED'), findsOneWidget);
 
-      // Click the scan / capture new reading button on dashboard
-      final scanButton = find.text(AppStrings.scanNewReading);
-      expect(scanButton, findsOneWidget);
-      await tester.tap(scanButton);
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('SCAN'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-      // Verify calibration required dialog appears (labels are upper-case)
       expect(find.text('CALIBRATION REQUIRED'), findsWidgets);
       expect(find.text('BACK'), findsOneWidget);
       expect(find.text('CALIBRATE'), findsWidgets);
 
-      // Tap 'BACK' to dismiss
       await tester.tap(find.text('BACK'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-      // Dialog dismissed, still on dashboard
       expect(find.text('BACK'), findsNothing);
-      expect(find.text(AppStrings.appName.toUpperCase()), findsOneWidget);
+      expect(find.text('CONCENTRATION TREND'), findsOneWidget);
     });
 
-    testWidgets(
-        'Calibrated worker sees calibrated status and can reset calibration',
+    testWidgets('LOGS shows calibration state and follows a reset',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
@@ -505,7 +506,6 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final notifier = BaselineNotifier();
-      // Calibrate with clean strip
       await notifier.setBaseline(95.0, 0.2, 5.1);
 
       await tester.pumpWidget(
@@ -514,33 +514,19 @@ void main() {
             workerIdProvider.overrideWithValue('test-worker-calibrated'),
             baselineProvider.overrideWith((ref) => notifier),
           ],
-          child: const MaterialApp(
-            home: DashboardScreen(),
-          ),
+          child: const MaterialApp(home: GasDetectorGraphScreen()),
         ),
       );
-
       await tester.pumpAndSettle();
 
-      // Verify banner shows STRIP CALIBRATED
-      expect(find.text('STRIP CALIBRATED'), findsOneWidget);
-      expect(find.text('RESET'), findsOneWidget);
+      expect(find.text('CALIBRATED'), findsOneWidget);
+      expect(find.textContaining('VALID 11H'), findsOneWidget);
 
-      // Tap RESET button
-      await tester.tap(find.text('RESET'));
+      await notifier.resetCalibration();
       await tester.pumpAndSettle();
 
-      // Status reverts to CALIBRATION REQUIRED
-      expect(find.text('CALIBRATION REQUIRED'), findsOneWidget);
-
-      // Tapping capture new reading now triggers popup
-      final scanButton = find.text(AppStrings.scanNewReading);
-      await tester.tap(scanButton);
-      await tester.pumpAndSettle();
-
-      expect(find.text('CALIBRATION REQUIRED'), findsWidgets);
-      expect(find.text('BACK'), findsOneWidget);
-      expect(find.text('CALIBRATE'), findsWidgets);
+      expect(find.text('NOT CALIBRATED'), findsOneWidget);
+      expect(find.text('NOT CAL'), findsOneWidget);
     });
 
     testWidgets(

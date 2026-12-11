@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/constants/app_strings.dart';
+import 'providers/evacuation_provider.dart';
 import 'providers/sync_provider.dart';
 import 'providers/worker_provider.dart';
 
@@ -44,6 +45,8 @@ Future<void> main() async {
   // Start the sync engine now (not lazily on the first save) so readings
   // queued in a previous session upload as soon as a connection exists.
   container.read(syncProvider);
+  // Subscribe to evacuation orders from launch, whichever tab is open.
+  container.read(evacuationProvider);
 
   runApp(
     UncontrolledProviderScope(

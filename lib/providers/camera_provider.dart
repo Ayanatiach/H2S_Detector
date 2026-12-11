@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -98,10 +100,13 @@ class CameraNotifier extends StateNotifier<CameraState> {
         orElse: () => cameras.first,
       );
 
-      // ── 3. Open at maximum resolution for accurate colorimetry ─────────
+      // ── 3. Open at 720p ───────────────────────────────────────────────
+      // The analysis averages a small centre patch, so a 12 MP+ `max`
+      // capture only made decoding slow (OPEN-17). 720p still gives a
+      // ~144 px patch.
       final controller = CameraController(
         rearCamera,
-        ResolutionPreset.max, // highest resolution available
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -122,6 +127,18 @@ class CameraNotifier extends StateNotifier<CameraState> {
       } catch (_) {}
       try {
         await controller.setExposureMode(ExposureMode.auto);
+      } catch (_) {}
+      // Meter exposure and focus on the centre patch that gets measured,
+      // not on whatever background fills the frame (OPEN-05).
+      try {
+        if (controller.value.exposurePointSupported) {
+          await controller.setExposurePoint(const Offset(0.5, 0.5));
+        }
+      } catch (_) {}
+      try {
+        if (controller.value.focusPointSupported) {
+          await controller.setFocusPoint(const Offset(0.5, 0.5));
+        }
       } catch (_) {}
       if (isStale()) return;
 

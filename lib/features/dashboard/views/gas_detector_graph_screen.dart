@@ -4,12 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/constants/exposure_thresholds.dart';
 import '../../../core/theme/kinetic_colors.dart';
 import '../../../models/dosimeter_reading.dart';
 import '../../../models/exposure_status.dart';
 import '../../../providers/baseline_provider.dart';
 import '../../../providers/readings_provider.dart';
+import '../../../providers/sync_provider.dart';
 import '../../../providers/theme_provider.dart';
+import '../../../providers/worker_provider.dart';
+import '../sync_status_indicator.dart';
 import '../../scanner/scanner_screen.dart';
 
 enum TimeframeFilter {
@@ -54,7 +58,10 @@ class _GasDetectorGraphScreenState
     final hasReading = latestReading != null;
     final currentPpm = latestReading?.estimatedPpm ?? 0.0;
     final currentStatus = latestReading?.status ?? ExposureStatus.safe;
-    final oshaPelPercent = ((currentPpm / 10.0) * 100).clamp(0, 100);
+    const limitPpm = ExposureThresholds.exposureLimitPpm;
+    final limitPercent = (currentPpm / limitPpm * 100).clamp(0, 999);
+    final sync = ref.watch(syncProvider);
+    final workerId = ref.watch(workerIdProvider);
 
     final cardBg = isDark ? KineticColors.darkCard : KineticColors.lightCard;
     final borderCol = isDark
@@ -68,16 +75,12 @@ class _GasDetectorGraphScreenState
 
     final statusColor =
         hasReading ? _getStatusColor(currentStatus) : secondaryText;
+    final calColor =
+        isCalibrated ? KineticColors.emeraldSafe : KineticColors.amber;
     final statusLabel =
         hasReading ? _getStatusLabel(currentStatus) : 'NO READING';
-    // The PEL badge was always green, even at 100 % of the limit.
-    final pelColor = !hasReading
-        ? secondaryText
-        : currentPpm >= 10.0
-            ? KineticColors.dangerRed
-            : currentPpm >= 5.0
-                ? KineticColors.amber
-                : KineticColors.emeraldSafe;
+    // Same tiers as the status label (was a separate 5 / 10 ppm scale).
+    final pelColor = hasReading ? statusColor : secondaryText;
 
     // Trend chart data: this used to be a hard-coded curve with fixed
     // 14:00–15:00 labels, and the timeframe filter changed nothing.
@@ -88,6 +91,30 @@ class _GasDetectorGraphScreenState
         .where((r) => !r.createdAt.isBefore(windowStart))
         .toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    // Shift statistics (last 12 h) for the tiles below.
+    final shiftStart = now.subtract(const Duration(hours: 12));
+    final shiftReadings =
+        history.where((r) => r.createdAt.isAfter(shiftStart)).toList();
+    final shiftPeak = shiftReadings.fold<double>(
+        0.0, (acc, r) => r.estimatedPpm > acc ? r.estimatedPpm : acc);
+    final (String syncValue, String syncSubtext, Color syncColor) =
+        switch (sync.status) {
+      SyncStatus.syncing => ('…', 'UPLOADING', KineticColors.cyanAlt),
+      SyncStatus.failed => (
+          '${sync.queueLength}',
+          'QUEUED · SYNC FAILED',
+          KineticColors.dangerRed
+        ),
+      SyncStatus.offline => (
+          '${sync.queueLength}',
+          'QUEUED · OFFLINE',
+          KineticColors.amber
+        ),
+      _ => sync.queueLength > 0
+          ? ('${sync.queueLength}', 'QUEUED', KineticColors.amber)
+          : ('0', 'ALL UPLOADED', KineticColors.emeraldSafe),
+    };
 
     final calibratedAt = baseline.calibratedAt;
     final String calibrationValue;
@@ -119,81 +146,13 @@ class _GasDetectorGraphScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Top row: RAD-NET LIVE, Sensor Paired, Theme Switch, Profile
+                    // Top row: cloud sync status (OPEN-09), theme switch.
+                    // Replaces fake "RAD-NET LIVE" / "SENSOR PAIRED" pills.
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? KineticColors.darkSurfaceContainer
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: borderCol),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: const BoxDecoration(
-                                      color: KineticColors.cyanAlt,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'RAD-NET LIVE',
-                                    style: GoogleFonts.jetBrainsMono(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: textCol,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? KineticColors.darkSurfaceContainer
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: borderCol),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: const BoxDecoration(
-                                      color: KineticColors.blazeOrange,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'SENSOR PAIRED',
-                                    style: GoogleFonts.jetBrainsMono(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600,
-                                      color: secondaryText,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                        const Flexible(child: SyncStatusIndicator()),
+                        const SizedBox(width: 8),
 
                         // Action buttons
                         Row(
@@ -260,12 +219,10 @@ class _GasDetectorGraphScreenState
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: KineticColors.emeraldSafe
-                                .withValues(alpha: 0.15),
+                            color: calColor.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                                color: KineticColors.emeraldSafe
-                                    .withValues(alpha: 0.4)),
+                                color: calColor.withValues(alpha: 0.4)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -273,19 +230,21 @@ class _GasDetectorGraphScreenState
                               Container(
                                 width: 5,
                                 height: 5,
-                                decoration: const BoxDecoration(
-                                  color: KineticColors.emeraldSafe,
+                                decoration: BoxDecoration(
+                                  color: calColor,
                                   shape: BoxShape.circle,
                                 ),
                               ),
                               const SizedBox(width: 5),
+                              // Was a fixed "H2S SENSOR OK"; the phone has
+                              // no H₂S sensor. Calibration is the real state.
                               Text(
-                                'H2S SENSOR OK',
+                                isCalibrated ? 'CALIBRATED' : 'NOT CALIBRATED',
                                 style: GoogleFonts.barlowCondensed(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.6,
-                                  color: KineticColors.emeraldSafe,
+                                  color: calColor,
                                 ),
                               ),
                             ],
@@ -326,7 +285,7 @@ class _GasDetectorGraphScreenState
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'STITCH AI // H2S DETECTOR',
+                            workerLabel(workerId),
                             style: GoogleFonts.jetBrainsMono(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -350,7 +309,7 @@ class _GasDetectorGraphScreenState
                               size: 12, color: secondaryText),
                           const SizedBox(width: 5),
                           Text(
-                            '#H2S-9418 · NDIR',
+                            'COLORIMETRIC BADGE',
                             style: GoogleFonts.jetBrainsMono(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
@@ -469,8 +428,8 @@ class _GasDetectorGraphScreenState
                                 ),
                                 child: Text(
                                   hasReading
-                                      ? '${oshaPelPercent.toStringAsFixed(0)}% OSHA PEL'
-                                      : '--% OSHA PEL',
+                                      ? '${limitPercent.toStringAsFixed(0)}% OF LIMIT'
+                                      : '--% OF LIMIT',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
@@ -480,7 +439,7 @@ class _GasDetectorGraphScreenState
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Standard: 10.0 ppm',
+                                'Limit: 10 ppm',
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 9,
                                   color: secondaryText,
@@ -492,7 +451,7 @@ class _GasDetectorGraphScreenState
                       ),
                       const SizedBox(height: 12),
 
-                      // OSHA PEL Progress Strip
+                      // Progress toward the 10 ppm exposure limit
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -508,7 +467,7 @@ class _GasDetectorGraphScreenState
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'OSHA PEL: 10.0 PPM',
+                                  'EXPOSURE LIMIT: 10 PPM',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
@@ -516,7 +475,7 @@ class _GasDetectorGraphScreenState
                                   ),
                                 ),
                                 Text(
-                                  'CEILING: 20.0 PPM',
+                                  'ALERT FROM 1 PPM',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
@@ -530,18 +489,17 @@ class _GasDetectorGraphScreenState
                               borderRadius: BorderRadius.circular(4),
                               child: LinearProgressIndicator(
                                 value: hasReading
-                                    ? (currentPpm / 20.0).clamp(0.02, 1.0)
+                                    ? (currentPpm / limitPpm).clamp(0.02, 1.0)
                                     : 0.0,
                                 minHeight: 7,
                                 backgroundColor: isDark
                                     ? KineticColors.darkSurfaceContainer
                                     : Colors.grey.shade300,
                                 valueColor: AlwaysStoppedAnimation(
-                                  currentPpm > 10.0
-                                      ? KineticColors.dangerRed
-                                      : currentPpm > 5.0
-                                          ? KineticColors.amber
-                                          : KineticColors.cyanAlt,
+                                  hasReading &&
+                                          currentStatus != ExposureStatus.safe
+                                      ? statusColor
+                                      : KineticColors.cyanAlt,
                                 ),
                               ),
                             ),
@@ -800,39 +758,52 @@ class _GasDetectorGraphScreenState
                 mainAxisSpacing: 10,
                 childAspectRatio: 1.45,
                 children: [
+                  // Real shift data — replaces fixed SENSOR TEMP 24.2 °C,
+                  // HUMIDITY 48 % and BATTERY 87 % tiles (the phone has
+                  // none of those sensors).
                   _buildDiagnosticTile(
-                    title: 'SENSOR TEMP',
-                    value: '24.2',
-                    unit: '°C',
-                    subtext: 'NOMINAL',
-                    subtextColor: KineticColors.emeraldSafe,
-                    icon: Icons.thermostat_rounded,
-                    isDark: isDark,
-                    cardBg: cardBg,
-                    borderCol: borderCol,
-                    textCol: textCol,
-                    secondaryText: secondaryText,
-                  ),
-                  _buildDiagnosticTile(
-                    title: 'HUMIDITY',
-                    value: '48.0',
-                    unit: '%',
-                    subtext: 'OPTIMAL',
-                    subtextColor: KineticColors.emeraldSafe,
-                    icon: Icons.water_drop_rounded,
-                    isDark: isDark,
-                    cardBg: cardBg,
-                    borderCol: borderCol,
-                    textCol: textCol,
-                    secondaryText: secondaryText,
-                  ),
-                  _buildDiagnosticTile(
-                    title: 'BATTERY',
-                    value: '87',
-                    unit: '%',
-                    subtext: '9.4 HRS LEFT',
+                    title: 'SCANS (12H)',
+                    value: '${shiftReadings.length}',
+                    unit: '',
+                    subtext: '${history.length} SAVED ON DEVICE',
                     subtextColor: KineticColors.cyanAlt,
-                    icon: Icons.battery_charging_full_rounded,
+                    icon: Icons.qr_code_scanner_rounded,
+                    isDark: isDark,
+                    cardBg: cardBg,
+                    borderCol: borderCol,
+                    textCol: textCol,
+                    secondaryText: secondaryText,
+                  ),
+                  _buildDiagnosticTile(
+                    title: 'PEAK (12H)',
+                    value: shiftReadings.isEmpty
+                        ? '--'
+                        : shiftPeak.toStringAsFixed(2),
+                    unit: shiftReadings.isEmpty ? '' : 'PPM',
+                    subtext: shiftReadings.isEmpty
+                        ? 'NO SCANS'
+                        : shiftPeak >= limitPpm
+                            ? 'LIMIT REACHED'
+                            : '${(shiftPeak / limitPpm * 100).toStringAsFixed(0)}% OF LIMIT',
+                    subtextColor: shiftReadings.isEmpty
+                        ? secondaryText
+                        : _getStatusColor(
+                            ExposureThresholds.statusFromDeltaE(
+                                ExposureThresholds.deltaEFromPpm(shiftPeak))),
+                    icon: Icons.trending_up_rounded,
+                    isDark: isDark,
+                    cardBg: cardBg,
+                    borderCol: borderCol,
+                    textCol: textCol,
+                    secondaryText: secondaryText,
+                  ),
+                  _buildDiagnosticTile(
+                    title: 'CLOUD SYNC',
+                    value: syncValue,
+                    unit: '',
+                    subtext: syncSubtext,
+                    subtextColor: syncColor,
+                    icon: Icons.cloud_upload_rounded,
                     isDark: isDark,
                     cardBg: cardBg,
                     borderCol: borderCol,

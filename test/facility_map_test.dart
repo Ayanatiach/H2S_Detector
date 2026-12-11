@@ -1,283 +1,253 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'package:h2s_sentinel/providers/worker_provider.dart';
-import 'package:h2s_sentinel/models/exposure_status.dart';
-import 'package:h2s_sentinel/features/map/models/facility_zone.dart';
-import 'package:h2s_sentinel/features/map/models/telemetry_state.dart';
 import 'package:h2s_sentinel/features/map/providers/facility_map_provider.dart';
 import 'package:h2s_sentinel/features/map/widgets/dose_advisory_card.dart';
-import 'package:h2s_sentinel/features/map/widgets/zone_bottom_sheet.dart';
+import 'package:h2s_sentinel/models/dosimeter_reading.dart';
+import 'package:h2s_sentinel/models/evacuation_order.dart';
+import 'package:h2s_sentinel/models/exposure_status.dart';
+import 'package:h2s_sentinel/providers/evacuation_provider.dart';
+import 'package:h2s_sentinel/providers/sync_provider.dart';
+import 'package:h2s_sentinel/providers/worker_provider.dart';
+
+class FakeLocationSource implements LocationSource {
+  FakeLocationSource({
+    this.serviceEnabled = true,
+    this.permission = LocationPermission.whileInUse,
+    this.afterRequest,
+  });
+
+  bool serviceEnabled;
+  LocationPermission permission;
+  LocationPermission? afterRequest;
+  int requests = 0;
+  final controller = StreamController<Position>.broadcast();
+
+  @override
+  Future<bool> isServiceEnabled() async => serviceEnabled;
+  @override
+  Future<LocationPermission> checkPermission() async => permission;
+  @override
+  Future<LocationPermission> requestPermission() async {
+    requests++;
+    return afterRequest ?? permission;
+  }
+
+  @override
+  Stream<Position> positions() => controller.stream;
+
+  void emit(double lat, double lng, double accuracy) {
+    controller.add(Position(
+      latitude: lat,
+      longitude: lng,
+      accuracy: accuracy,
+      timestamp: DateTime.now(),
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    ));
+  }
+}
+
+Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
-  group('FacilityZone Model & Geometry Tests', () {
-    test('Calculates percentAboveThreshold accurately against OSHA 10 ppm PEL',
-        () {
-      const elevatedZone = FacilityZone(
-        id: 'zone_03',
-        name: 'ZONE 03: AUX TURBINE',
-        status: ExposureStatus.warning,
-        polygonPoints: [
-          LatLng(29.750, -95.360),
-          LatLng(29.750, -95.358),
-          LatLng(29.748, -95.358),
-          LatLng(29.748, -95.360),
-        ],
-        peakTwaPpm: 14.2,
-        thresholdPpm: 10.0,
-        activeBadgesCount: 3,
-        scrubberFlowRate: '12,400 CFM',
-      );
-
-      // (14.2 - 10) / 10 * 100 = 42%
-      expect(elevatedZone.percentAboveThreshold, closeTo(42.0, 0.1));
-
-      final safeZone = elevatedZone.copyWith(peakTwaPpm: 4.5);
-      expect(safeZone.percentAboveThreshold, 0.0);
-    });
-
-    test(
-        'Ray-casting containsPoint correctly identifies points inside and outside polygon',
-        () {
-      const zone = FacilityZone(
-        id: 'zone_01',
-        name: 'ZONE 01: TEST',
-        status: ExposureStatus.safe,
-        polygonPoints: [
-          LatLng(10.0, 10.0),
-          LatLng(10.0, 20.0),
-          LatLng(20.0, 20.0),
-          LatLng(20.0, 10.0),
-        ],
-        peakTwaPpm: 1.0,
-        activeBadgesCount: 1,
-        scrubberFlowRate: '10,000 CFM',
-      );
-
-      // Point inside
-      expect(zone.containsPoint(const LatLng(15.0, 15.0)), isTrue);
-      // Points outside
-      expect(zone.containsPoint(const LatLng(5.0, 5.0)), isFalse);
-      expect(zone.containsPoint(const LatLng(25.0, 15.0)), isFalse);
-    });
-  });
-
-  group('FacilityMapNotifier State Tests', () {
-    test('Initializes with 5 industrial sectors and active worker badges', () {
+  group('FacilityMapNotifier — real location only', () {
+    test('starts idle: no location request until the map is opened', () {
+      final source = FakeLocationSource(permission: LocationPermission.denied);
       final container = ProviderContainer(
-        overrides: [workerIdProvider.overrideWithValue('TEST-WRK-01')],
-      );
+          overrides: [locationSourceProvider.overrideWithValue(source)]);
       addTearDown(container.dispose);
 
       final state = container.read(facilityMapProvider);
-      expect(state.zones.length, 5);
-      expect(state.zones.any((z) => z.id == 'zone_03'), isTrue);
-      expect(state.zones.any((z) => z.id == 'zone_04'), isTrue);
-      expect(state.workerBadges.isNotEmpty, isTrue);
-      expect(
-          state.workerBadges.any((b) => b.badgeId == '#DOS-9418-H2S'), isTrue);
-      expect(state.telemetry.movementHistory.isNotEmpty, isTrue);
+      expect(state.status, LocationStatus.idle);
+      expect(state.position, isNull);
+      expect(source.requests, 0);
     });
 
-    test('selectZone updates selectedZone', () {
+    test('follows the real position once tracking starts', () async {
+      final source = FakeLocationSource();
       final container = ProviderContainer(
-        overrides: [workerIdProvider.overrideWithValue('TEST-WRK-01')],
-      );
+          overrides: [locationSourceProvider.overrideWithValue(source)]);
       addTearDown(container.dispose);
 
-      final notifier = container.read(facilityMapProvider.notifier);
-      final zone04 = container
-          .read(facilityMapProvider)
-          .zones
-          .firstWhere((z) => z.id == 'zone_04');
+      await container.read(facilityMapProvider.notifier).startTracking();
+      expect(container.read(facilityMapProvider).status,
+          LocationStatus.searching);
 
-      notifier.selectZone(zone04);
-      expect(container.read(facilityMapProvider).selectedZone?.id, 'zone_04');
-
-      notifier.selectZone(null);
-      expect(container.read(facilityMapProvider).selectedZone, isNull);
-    });
-
-    test('requestSectorEvacuation triggers critical alert and evacuation state',
-        () {
-      final container = ProviderContainer(
-        overrides: [workerIdProvider.overrideWithValue('TEST-WRK-01')],
-      );
-      addTearDown(container.dispose);
-
-      final notifier = container.read(facilityMapProvider.notifier);
-      notifier.requestSectorEvacuation('zone_03');
+      source.emit(12.97, 77.59, 6.4);
+      await _settle();
 
       final state = container.read(facilityMapProvider);
-      expect(state.isEvacuationRequested, isTrue);
-      expect(state.evacuatedZoneId, 'zone_03');
-      expect(state.zones.firstWhere((z) => z.id == 'zone_03').status,
-          ExposureStatus.critical);
-      expect(state.telemetry.isComplianceWarning, isTrue);
+      expect(state.status, LocationStatus.live);
+      expect(state.position, const LatLng(12.97, 77.59));
+      expect(state.statusLabel, 'GPS ±6 m');
+
+      container.read(facilityMapProvider.notifier).stopTracking();
+      expect(container.read(facilityMapProvider).position, isNotNull,
+          reason: 'last known position is kept');
+    });
+
+    test('denied permission is reported, not faked', () async {
+      final source = FakeLocationSource(
+        permission: LocationPermission.denied,
+        afterRequest: LocationPermission.denied,
+      );
+      final container = ProviderContainer(
+          overrides: [locationSourceProvider.overrideWithValue(source)]);
+      addTearDown(container.dispose);
+
+      await container.read(facilityMapProvider.notifier).startTracking();
+      final state = container.read(facilityMapProvider);
+      expect(source.requests, 1);
+      expect(state.status, LocationStatus.permissionDenied);
+      expect(state.position, isNull);
+      expect(state.statusLabel, 'LOCATION PERMISSION DENIED');
+    });
+
+    test('location services off is reported', () async {
+      final source = FakeLocationSource(serviceEnabled: false);
+      final container = ProviderContainer(
+          overrides: [locationSourceProvider.overrideWithValue(source)]);
+      addTearDown(container.dispose);
+
+      await container.read(facilityMapProvider.notifier).startTracking();
+      expect(container.read(facilityMapProvider).status,
+          LocationStatus.serviceDisabled);
     });
   });
 
-  group('Facility Map UI Widget Tests', () {
-    testWidgets(
-        'DoseAdvisoryCard renders GPS status, dose rate, and OSHA compliance',
+  group('Evacuation orders', () {
+    EvacuationOrder order(String id,
+            {String by = 'user-a',
+            Duration age = Duration.zero,
+            bool cleared = false}) =>
+        EvacuationOrder(
+          id: id,
+          issuedBy: by,
+          workerId: 'aaaa1111-0000',
+          message: 'Evacuate',
+          issuedAt: DateTime.now().subtract(age),
+          clearedAt: cleared ? DateTime.now() : null,
+        );
+
+    test('only uncleared orders from the last 12 h are active', () {
+      final state = EvacuationState(
+        orders: [
+          order('live'),
+          order('cleared', cleared: true),
+          order('stale', age: const Duration(hours: 13)),
+        ],
+        currentUserId: 'user-a',
+      );
+      expect(state.activeOrders.map((o) => o.id), ['live']);
+      expect(state.isMine(state.activeOrders.first), isTrue);
+      expect(state.isMine(order('x', by: 'user-b')), isFalse);
+    });
+
+    test('fromJson parses a Supabase row', () {
+      final o = EvacuationOrder.fromJson(const {
+        'id': 'e1',
+        'issued_by': 'u1',
+        'worker_id': 'w1',
+        'message': 'Go',
+        'latitude': 1.5,
+        'longitude': 2,
+        'issued_at': '2026-12-01T10:00:00Z',
+        'cleared_at': null,
+      });
+      expect(o.isActive, isTrue);
+      expect(o.hasLocation, isTrue);
+      expect(o.longitude, 2.0);
+    });
+
+    test('broadcast without Supabase fails loudly instead of pretending',
+        () async {
+      final container = ProviderContainer(overrides: [
+        supabaseServiceProvider.overrideWithValue(null),
+        workerIdProvider.overrideWithValue('w1'),
+      ]);
+      addTearDown(container.dispose);
+
+      expect(container.read(evacuationProvider).isAvailable, isFalse);
+      final error = await container
+          .read(evacuationProvider.notifier)
+          .broadcast(message: 'Evacuate');
+      expect(error, contains('NOT sent'));
+      expect(container.read(evacuationProvider).activeOrders, isEmpty);
+    });
+  });
+
+  group('Map UI', () {
+    testWidgets('DoseAdvisoryCard shows the real latest reading and GPS state',
         (tester) async {
-      final telemetry = TelemetryState(
-        gpsStatus: 'RTK INDUSTRIAL LOCK (±0.4m)',
-        activeDoseRatePpmHour: 1.85,
-        oshaCompliance: 'OSHA 29 CFR 1910.1000 COMPLIANT',
-        isComplianceWarning: false,
-        movementHistory: const [LatLng(29.7485, -95.3598)],
-        facilityCenter: const LatLng(29.7499, -95.3584),
-        lastUpdate: DateTime.now(),
+      var backPressed = false;
+      final reading = DosimeterReading(
+        id: 'r1',
+        workerId: 'w1',
+        deltaE: 7,
+        estimatedPpm: 3.25,
+        status: ExposureStatus.warning,
+        labL: 80,
+        labA: 3,
+        labB: 10,
+        createdAt: DateTime(2026, 12, 1, 9, 5),
       );
 
-      bool backPressed = false;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: DoseAdvisoryCard(
-              telemetry: telemetry,
-              onBack: () => backPressed = true,
-            ),
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: DoseAdvisoryCard(
+            latestReading: reading,
+            gpsLabel: 'GPS ±6 m',
+            isGpsLive: true,
+            onBack: () => backPressed = true,
           ),
         ),
-      );
+      ));
 
-      expect(find.text('DOSE ADVISORY'), findsOneWidget);
-      expect(find.text('RTK INDUSTRIAL LOCK (±0.4m)'), findsOneWidget);
-      expect(find.text('1.85'), findsOneWidget);
-      expect(find.text('PPM·H'), findsOneWidget);
-      expect(find.text('OSHA 29 CFR 1910.1000 COMPLIANT'), findsOneWidget);
+      expect(find.text('MY EXPOSURE'), findsOneWidget);
+      expect(find.text('GPS ±6 m'), findsOneWidget);
+      expect(find.text('3.25'), findsOneWidget);
+      expect(find.text('LAST SCAN 09:05'), findsOneWidget);
+      expect(find.text(ExposureStatus.warning.regulatoryNote), findsOneWidget);
+      // Nothing simulated
+      expect(find.text('RTK INDUSTRIAL LOCK (±0.4m)'), findsNothing);
+      expect(find.text('PPM·H'), findsNothing);
 
       await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
       expect(backPressed, isTrue);
     });
 
-    testWidgets(
-        'ZoneBottomSheet displays header, metric cards, scrubber flow, and evacuation CTA',
+    testWidgets('DoseAdvisoryCard before any scan shows no fake value',
         (tester) async {
-      const zone = FacilityZone(
-        id: 'zone_03',
-        name: 'ZONE 03: AUX TURBINE',
-        status: ExposureStatus.warning,
-        polygonPoints: [
-          LatLng(29.750, -95.360),
-          LatLng(29.750, -95.358),
-        ],
-        peakTwaPpm: 14.2,
-        thresholdPpm: 10.0,
-        activeBadgesCount: 3,
-        scrubberFlowRate: '12,400 CFM (94% NOMINAL)',
-        scrubberStatus: 'NORMAL',
-        description: 'Gas turbine generator deck.',
-      );
-
-      bool evacuationTriggered = false;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ZoneBottomSheet(
-              zone: zone,
-              onClose: () {},
-              onRequestEvacuation: () => evacuationTriggered = true,
-            ),
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: DoseAdvisoryCard(
+            latestReading: null,
+            gpsLabel: 'ACQUIRING GPS…',
+            isGpsLive: false,
+            onBack: () {},
           ),
         ),
-      );
-
-      expect(find.text('ZONE 03: AUX TURBINE'), findsOneWidget);
-      expect(find.text('PEAK SENSOR TWA'), findsOneWidget);
-      expect(find.text('14.2 PPM'), findsOneWidget);
-      expect(find.text('+42% ABOVE 10 PPM PEL'), findsOneWidget);
-      expect(find.text('ACTIVE BADGES'), findsOneWidget);
-      expect(find.text('3 ON-SITE'), findsOneWidget);
-      expect(find.text('12,400 CFM (94% NOMINAL)'), findsOneWidget);
-      expect(find.text('REQUEST SECTOR EVACUATION'), findsOneWidget);
-
-      // Tap evacuation CTA button
-      await tester.tap(find.text('REQUEST SECTOR EVACUATION'));
-      await tester.pumpAndSettle();
-
-      // Confirmation dialog shows
-      expect(find.text('CONFIRM EVACUATION'), findsOneWidget);
-      expect(find.text('BROADCAST ORDER'), findsOneWidget);
-
-      await tester.tap(find.text('BROADCAST ORDER'));
-      await tester.pumpAndSettle();
-
-      expect(evacuationTriggered, isTrue);
+      ));
+      expect(find.text('--'), findsOneWidget);
+      expect(find.text('NO SCAN YET'), findsOneWidget);
     });
+  });
 
-    testWidgets(
-        'ZoneBottomSheet collapses and expands smoothly via toggle and triggers onClose',
-        (tester) async {
-      const zone = FacilityZone(
-        id: 'zone_03',
-        name: 'ZONE 03: AUX TURBINE',
-        status: ExposureStatus.warning,
-        polygonPoints: [
-          LatLng(29.750, -95.360),
-          LatLng(29.750, -95.358),
-        ],
-        peakTwaPpm: 14.2,
-        thresholdPpm: 10.0,
-        activeBadgesCount: 3,
-        scrubberFlowRate: '12,400 CFM',
-      );
-
-      bool closeTriggered = false;
-      bool? isExpandedState;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ZoneBottomSheet(
-              zone: zone,
-              onClose: () => closeTriggered = true,
-              onRequestEvacuation: () {},
-              onExpandedChanged: (val) => isExpandedState = val,
-            ),
-          ),
-        ),
-      );
-
-      // Initially expanded
-      expect(find.text('PEAK SENSOR TWA'), findsOneWidget);
-
-      // Tap the collapse toggle button
-      final collapseBtn = find.byTooltip('Collapse Sheet');
-      expect(collapseBtn, findsOneWidget);
-      await tester.tap(collapseBtn);
-      await tester.pumpAndSettle();
-
-      // Body is collapsed, so metrics are hidden
-      expect(isExpandedState, isFalse);
-      expect(find.text('PEAK SENSOR TWA'), findsNothing);
-
-      // Compact header shows PPM
-      expect(find.text('14.2 PPM'), findsOneWidget);
-
-      // Tap expand button
-      final expandBtn = find.byTooltip('Expand Details');
-      expect(expandBtn, findsOneWidget);
-      await tester.tap(expandBtn);
-      await tester.pumpAndSettle();
-
-      // Body expanded back
-      expect(isExpandedState, isTrue);
-      expect(find.text('PEAK SENSOR TWA'), findsOneWidget);
-
-      // Tap close button to dismiss card and restore full map
-      final closeBtn = find.byTooltip('Close Card (Full Map)');
-      expect(closeBtn, findsOneWidget);
-      await tester.tap(closeBtn);
-      expect(closeTriggered, isTrue);
-    });
+  test('workerLabel shortens a device UUID', () {
+    expect(workerLabel('1a2b3c4d-5e6f-0000-0000-000000000000'), 'WRK-1A2B');
   });
 }

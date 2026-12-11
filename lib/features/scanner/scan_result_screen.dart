@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/theme/app_palette.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/exposure_thresholds.dart';
 import '../../models/dosimeter_reading.dart';
 import '../../models/exposure_status.dart';
 import '../../providers/scan_provider.dart';
@@ -25,16 +28,16 @@ class ScanResultScreen extends ConsumerWidget {
 
     if (reading == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.palette.background,
         body: Center(
           child: Text('No result available.',
-              style: GoogleFonts.inter(color: AppColors.textSecondary)),
+              style: GoogleFonts.inter(color: context.palette.textSecondary)),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -74,19 +77,19 @@ class _Header extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: context.palette.border),
             ),
-            child: const Icon(Icons.arrow_back_ios_new,
-                color: AppColors.textPrimary, size: 16),
+            child: Icon(Icons.arrow_back_ios_new,
+                color: context.palette.textPrimary, size: 16),
           ),
         ),
         const SizedBox(width: 16),
         Text(
           AppStrings.scanResultTitle.toUpperCase(),
           style: GoogleFonts.jetBrainsMono(
-            color: AppColors.textPrimary,
+            color: context.palette.textPrimary,
             fontSize: 15,
             fontWeight: FontWeight.bold,
             letterSpacing: 2,
@@ -109,7 +112,7 @@ class _StatusSection extends StatelessWidget {
         Text(
           'HAZARD CLASSIFICATION',
           style: GoogleFonts.jetBrainsMono(
-            color: AppColors.textSecondary,
+            color: context.palette.textSecondary,
             fontSize: 10,
             letterSpacing: 2,
           ),
@@ -120,7 +123,7 @@ class _StatusSection extends StatelessWidget {
         Text(
           reading.status.regulatoryNote,
           style: GoogleFonts.inter(
-            color: AppColors.textSecondary,
+            color: context.palette.textSecondary,
             fontSize: 13,
           ),
         ),
@@ -133,16 +136,13 @@ class _GaugeSection extends StatelessWidget {
   const _GaugeSection({required this.reading});
   final DosimeterReading reading;
 
-  /// OSHA PEL proximity score: 100% = 0 ppm, 0% = ≥ 10 ppm (ceiling).
-  double get _oshaPelScore =>
-      ((1.0 - (reading.estimatedPpm / 10.0)) * 100.0).clamp(0.0, 100.0);
+  /// Reading as a percentage of the 10 ppm exposure limit. Was an inverted
+  /// "OSHA PEL score" whose colours didn't match the status tiers.
+  double get _limitPercent =>
+      (reading.estimatedPpm / ExposureThresholds.exposureLimitPpm * 100.0)
+          .clamp(0.0, 999.0);
 
-  Color get _oshaPelColor {
-    final s = _oshaPelScore;
-    if (s >= 75) return AppColors.safe;
-    if (s >= 50) return AppColors.warning;
-    return AppColors.critical;
-  }
+  Color get _limitColor => reading.status.color;
 
   @override
   Widget build(BuildContext context) {
@@ -169,18 +169,18 @@ class _GaugeSection extends StatelessWidget {
               _MetricTile(
                 label: 'TIME',
                 value: _formatTime(reading.createdAt),
-                color: AppColors.textSecondary,
+                color: context.palette.textSecondary,
               ),
               const SizedBox(height: 16),
 
-              // ── OSHA Compliance Score chip ─────────────────────────
+              // ── Share of the 10 ppm exposure limit ─────────────────
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'OSHA PEL SCORE',
+                    'OF 10 PPM LIMIT',
                     style: GoogleFonts.jetBrainsMono(
-                      color: AppColors.textSecondary,
+                      color: context.palette.textSecondary,
                       fontSize: 9,
                       letterSpacing: 1.5,
                     ),
@@ -190,9 +190,9 @@ class _GaugeSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
-                        '${_oshaPelScore.toStringAsFixed(0)}%',
+                        '${_limitPercent.toStringAsFixed(0)}%',
                         style: GoogleFonts.jetBrainsMono(
-                          color: _oshaPelColor,
+                          color: _limitColor,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -202,11 +202,11 @@ class _GaugeSection extends StatelessWidget {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(3),
                           child: LinearProgressIndicator(
-                            value: _oshaPelScore / 100.0,
+                            value: (_limitPercent / 100.0).clamp(0.0, 1.0),
                             minHeight: 5,
-                            backgroundColor: AppColors.border,
+                            backgroundColor: context.palette.border,
                             valueColor:
-                                AlwaysStoppedAnimation<Color>(_oshaPelColor),
+                                AlwaysStoppedAnimation<Color>(_limitColor),
                           ),
                         ),
                       ),
@@ -214,11 +214,9 @@ class _GaugeSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    reading.estimatedPpm < 10.0
-                        ? 'Within OSHA 8-hr PEL limit'
-                        : 'PEL EXCEEDED — action required',
+                    reading.status.regulatoryNote,
                     style: GoogleFonts.inter(
-                      color: _oshaPelColor.withValues(alpha: 0.8),
+                      color: _limitColor.withValues(alpha: 0.8),
                       fontSize: 9,
                       height: 1.3,
                     ),
@@ -257,7 +255,7 @@ class _MetricTile extends StatelessWidget {
         Text(
           label,
           style: GoogleFonts.jetBrainsMono(
-            color: AppColors.textSecondary,
+            color: context.palette.textSecondary,
             fontSize: 9,
             letterSpacing: 1.5,
           ),
@@ -285,9 +283,9 @@ class _LabValuesCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -295,7 +293,7 @@ class _LabValuesCard extends StatelessWidget {
           Text(
             'CIELAB SPECTRAL VALUES',
             style: GoogleFonts.jetBrainsMono(
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               fontSize: 10,
               letterSpacing: 2,
             ),
@@ -337,7 +335,7 @@ class _LabChannel extends StatelessWidget {
       children: [
         Text(label,
             style: GoogleFonts.jetBrainsMono(
-                color: AppColors.textSecondary,
+                color: context.palette.textSecondary,
                 fontSize: 11,
                 letterSpacing: 1)),
         const SizedBox(height: 6),
@@ -444,7 +442,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
                   },
             style: OutlinedButton.styleFrom(
               side: BorderSide(
-                  color: AppColors.textSecondary.withValues(alpha: 0.3)),
+                  color: context.palette.textSecondary.withValues(alpha: 0.3)),
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
@@ -452,7 +450,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
             child: Text(
               AppStrings.discardReading,
               style: GoogleFonts.jetBrainsMono(
-                color: AppColors.textSecondary,
+                color: context.palette.textSecondary,
                 letterSpacing: 1.5,
                 fontSize: 13,
               ),

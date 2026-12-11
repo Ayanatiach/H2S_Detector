@@ -1,19 +1,49 @@
+import 'dart:math' as math;
+
 import '../../models/exposure_status.dart';
 
 /// Thresholds and calibration constants for the H₂S dosimeter CIELAB engine.
 ///
-/// Reference: OSHA 29 CFR 1910.1000 Table Z-2 — H₂S ceiling limits.
-/// Colorimetric calibration based on standard Dräger/MSA passive dosimeter
-/// colour development curves.
+/// Governing limit: **10 ppm** — NIOSH REL ceiling and the OSHA construction /
+/// shipyard PEL. It is more protective than the OSHA general-industry
+/// 20 ppm ceiling, and it is the single limit used everywhere in the app
+/// (status tiers, result screen, LOGS, team view).
+///
+/// Status tiers (by estimated ppm):
+///   • SAFE      < 1 ppm   (ACGIH TLV-TWA is 1 ppm)
+///   • ELEVATED  1 – 10 ppm
+///   • DANGER    ≥ 10 ppm
 abstract final class ExposureThresholds {
+  // ── Exposure limit ───────────────────────────────────────────────────────
+
+  /// The exposure limit (ppm) the whole app reports against.
+  static const double exposureLimitPpm = 10.0;
+
+  /// Estimated ppm at which a reading stops being SAFE.
+  static const double elevatedFromPpm = 1.0;
+
   // ── ΔE Thresholds (CIE76 Euclidean distance) ─────────────────────────────
 
-  /// ΔE below this value → SAFE zone (< 1 ppm cumulative)
+  /// ΔE below this value → SAFE (< 1 ppm).
   static const double safeMaxDeltaE = 5.0;
 
-  /// ΔE below this value → WARNING zone (1–19 ppm)
-  /// ΔE at or above this value → CRITICAL (≥ 20 ppm)
-  static const double warningMaxDeltaE = 18.0;
+  /// ΔE at or above this value → DANGER (≥ [exposureLimitPpm]).
+  ///
+  /// Derived from the calibration curve: 10 ppm ↔ ΔE 11.5. (Was 18.0 ↔
+  /// 20 ppm while other screens used 10 ppm — see OPEN-06.)
+  static const double warningMaxDeltaE = 11.5;
+
+  /// Knee of the placeholder ΔE → ppm curve (ΔE 18 ↔ 20 ppm). Only used by
+  /// [estimatePpm]; it is not a status threshold.
+  static const double curveKneeDeltaE = 18.0;
+
+  // ── Baseline validation ──────────────────────────────────────────────────
+
+  /// Maximum ΔE between a calibration sample and the factory substrate
+  /// ([baselineL], [baselineA], [baselineB]). A larger distance means the
+  /// strip is probably already exposed (or badly lit) and is rejected as a
+  /// baseline. Provisional — tune with real unexposed strips.
+  static const double maxBaselineDeviationDeltaE = 20.0;
 
   // ── Baseline CIELAB (unexposed dosimeter substrate) ───────────────────────
   /// Default baseline L* — near-white / pale cream substrate
@@ -39,8 +69,8 @@ abstract final class ExposureThresholds {
   ///
   /// Response zones:
   ///   • 0 ≤ ΔE < 5.0  → 0.0 to 0.9 ppm (Safe baseline)
-  ///   • 5.0 ≤ ΔE < 18.0 → 1.0 to 19.0 ppm (Elevated / warning zone)
-  ///   • ΔE ≥ 18.0     → 20.0+ ppm (Critical / OSHA Ceiling & Peak).
+  ///   • 5.0 ≤ ΔE < 18.0 → 1.0 to 19.0 ppm (10 ppm is reached at ΔE 11.5)
+  ///   • ΔE ≥ 18.0     → 20.0+ ppm
   ///     Continues linearly with a constant slope of 2.5 ppm per ΔE unit:
   ///     ΔE = 18.0 → 20 ppm
   ///     ΔE = 30.0 → 50 ppm
@@ -51,14 +81,14 @@ abstract final class ExposureThresholds {
     if (deltaE < safeMaxDeltaE) {
       // Linear 0→0.9 ppm over ΔE 0→5
       return (deltaE / safeMaxDeltaE) * 0.9;
-    } else if (deltaE < warningMaxDeltaE) {
+    } else if (deltaE < curveKneeDeltaE) {
       // Linear 1→19 ppm over ΔE 5→18
-      final t = (deltaE - safeMaxDeltaE) / (warningMaxDeltaE - safeMaxDeltaE);
+      final t = (deltaE - safeMaxDeltaE) / (curveKneeDeltaE - safeMaxDeltaE);
       return 1.0 + t * 18.0;
     } else {
       // Continuous linear response without ceiling clamping:
       // Slope: (50 - 20) / (30 - 18) = 2.5 ppm / ΔE
-      return 20.0 + (deltaE - warningMaxDeltaE) * 2.5;
+      return 20.0 + (deltaE - curveKneeDeltaE) * 2.5;
     }
   }
 
@@ -74,9 +104,9 @@ abstract final class ExposureThresholds {
       return safeMaxDeltaE;
     } else if (ppm < 20.0) {
       final t = (ppm - 1.0) / 18.0;
-      return safeMaxDeltaE + t * (warningMaxDeltaE - safeMaxDeltaE);
+      return safeMaxDeltaE + t * (curveKneeDeltaE - safeMaxDeltaE);
     } else {
-      return warningMaxDeltaE + (ppm - 20.0) / 2.5;
+      return curveKneeDeltaE + (ppm - 20.0) / 2.5;
     }
   }
 
@@ -90,6 +120,16 @@ abstract final class ExposureThresholds {
     final step = rawTarget > 120.0 ? 25.0 : (rawTarget > 60.0 ? 20.0 : 10.0);
     return (rawTarget / step).ceil() * step;
   }
+
+  /// ΔE76 between a calibration sample and the factory substrate.
+  static double baselineDeviation(double l, double a, double b) {
+    final dl = l - baselineL, da = a - baselineA, db = b - baselineB;
+    return math.sqrt(dl * dl + da * da + db * db);
+  }
+
+  /// Whether a calibration sample looks like an unexposed strip (OPEN-04).
+  static bool isPlausibleBaseline(double l, double a, double b) =>
+      baselineDeviation(l, a, b) <= maxBaselineDeviationDeltaE;
 
   /// Determine [ExposureStatus] from a raw ΔE value.
   static ExposureStatus statusFromDeltaE(double deltaE) {

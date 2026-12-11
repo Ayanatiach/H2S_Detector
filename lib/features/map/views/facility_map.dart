@@ -1,76 +1,117 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../models/facility_zone.dart';
+import '../../../../providers/evacuation_provider.dart';
+import '../../../../providers/readings_provider.dart';
+import '../../../../providers/worker_provider.dart';
+import '../../../../widgets/evacuation_widgets.dart';
+import '../models/worker_marker_data.dart';
 import '../providers/facility_map_provider.dart';
 import '../widgets/dose_advisory_card.dart';
 import '../widgets/worker_badge_marker.dart';
-import '../widgets/zone_bottom_sheet.dart';
 
-/// Live Facility Mapping and Telemetry Viewport.
+/// The ZONES tab: the worker's real position and latest reading, active
+/// evacuation orders, and the evacuation broadcast button.
 class FacilityMapScreen extends ConsumerStatefulWidget {
   const FacilityMapScreen({
     super.key,
     this.onNavigateToLogs,
+    this.isVisible = true,
   });
 
   final VoidCallback? onNavigateToLogs;
+
+  /// Whether the tab is on screen. GPS runs only while it is.
+  final bool isVisible;
 
   @override
   ConsumerState<FacilityMapScreen> createState() => _FacilityMapScreenState();
 }
 
-enum MapLayerMode {
-  satellite,
-  darkMatter,
-}
+enum MapLayerMode { satellite, darkMatter }
 
 class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
   final MapController _mapController = MapController();
   MapLayerMode _layerMode = MapLayerMode.satellite;
-  bool _showPolygons = true;
-  bool _showTrail = true;
-  bool _showBadges = true;
-  bool _isSheetExpanded = true;
+  bool _centeredOnFix = false;
+  bool _mapReady = false;
+
+  static const LatLng _worldCenter = LatLng(20, 0);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isVisible) _startTracking();
+  }
+
+  @override
+  void didUpdateWidget(FacilityMapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isVisible != oldWidget.isVisible) {
+      widget.isVisible ? _startTracking() : _stopTracking();
+    }
+  }
+
+  void _startTracking() {
+    // After the first frame: providers must not change during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(facilityMapProvider.notifier).startTracking();
+    });
+  }
+
+  void _stopTracking() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(facilityMapProvider.notifier).stopTracking();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final mapState = ref.watch(facilityMapProvider);
-    final notifier = ref.read(facilityMapProvider.notifier);
+    final latest = ref.watch(latestReadingProvider);
+    final evac = ref.watch(evacuationProvider);
+    final workerId = ref.watch(workerIdProvider);
     final hasBottomNav = !Navigator.of(context).canPop();
+    final bottomInset = hasBottomNav ? 96.0 : 24.0;
+
+    // Centre on the first real fix.
+    ref.listen<FacilityMapState>(facilityMapProvider, (prev, next) {
+      final pos = next.position;
+      if (pos != null && !_centeredOnFix && _mapReady) {
+        _centeredOnFix = true;
+        _mapController.move(pos, 17);
+      }
+    });
+
+    final position = mapState.position;
+    final orderMarkers = evac.activeOrders.where((o) => o.hasLocation);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // ── FlutterMap Viewport ───────────────────────────────────────────
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
-              initialCenter: mapState.telemetry.facilityCenter,
-              initialZoom: 16.3,
-              minZoom: 14.0,
+              initialCenter: position ?? _worldCenter,
+              initialZoom: position == null ? 2 : 17,
+              minZoom: 2,
               maxZoom: 19.5,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all,
-              ),
-              onTap: (tapPosition, point) {
-                // Ray-casting check for tapped zone
-                FacilityZone? hitZone;
-                for (final zone in mapState.zones) {
-                  if (zone.containsPoint(point)) {
-                    hitZone = zone;
-                    break;
-                  }
+              onMapReady: () {
+                _mapReady = true;
+                final pos = ref.read(facilityMapProvider).position;
+                if (pos != null && !_centeredOnFix) {
+                  _centeredOnFix = true;
+                  _mapController.move(pos, 17);
                 }
-                notifier.selectZone(hitZone);
               },
             ),
             children: [
-              // 1. High-Accuracy Basemap Layer (Satellite Orthophoto vs Industrial Dark)
               if (_layerMode == MapLayerMode.satellite)
                 TileLayer(
                   urlTemplate:
@@ -78,7 +119,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                   userAgentPackageName: 'com.aegis.h2s_sentinel',
                   maxZoom: 19.5,
                 )
-              else ...[
+              else
                 TileLayer(
                   urlTemplate:
                       'https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png',
@@ -86,135 +127,70 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                   userAgentPackageName: 'com.aegis.h2s_sentinel',
                   maxZoom: 20,
                 ),
-                // Custom industrial facility grid & blueprint background overlay
-                const _IndustrialGridOverlay(),
-              ],
 
-              // 3. Semi-transparent interactive Polygons for facility sectors
-              if (_showPolygons)
-                PolygonLayer(
-                  polygons: mapState.zones.map((zone) {
-                    final isSelected = mapState.selectedZone?.id == zone.id;
-                    return Polygon(
-                      points: zone.polygonPoints,
-                      color: isSelected
-                          ? zone.statusColor.withValues(alpha: 0.32)
-                          : zone.fillColor,
-                      borderColor: zone.borderColor,
-                      borderStrokeWidth: isSelected ? 3.0 : 1.5,
-                      pattern: isSelected
-                          ? const StrokePattern.solid()
-                          : StrokePattern.dashed(segments: const [8, 4]),
-                    );
-                  }).toList(),
-                ),
-
-              // 4. Sector Name Callout Labels at Polygon Centers
-              if (_showPolygons)
-                MarkerLayer(
-                  markers: mapState.zones.map((zone) {
-                    final isSelected = mapState.selectedZone?.id == zone.id;
-                    return Marker(
-                      point: zone.centerPoint,
-                      width: 140,
-                      height: 36,
-                      child: GestureDetector(
-                        onTap: () => notifier.selectZone(zone),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.background.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isSelected
-                                  ? zone.statusColor
-                                  : AppColors.border,
-                              width: isSelected ? 1.5 : 0.8,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: zone.statusColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  zone.name.split(':').first,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.jetBrainsMono(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-
-              // 5. Dotted Polyline tracking worker's recent movement history
-              if (_showTrail)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: mapState.telemetry.movementHistory,
-                      strokeWidth: 3.2,
-                      color: AppColors.reticle.withValues(alpha: 0.85),
-                      pattern: const StrokePattern.dotted(spacingFactor: 2.0),
+              // GPS accuracy circle
+              if (position != null && mapState.accuracyMeters != null)
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: position,
+                      radius: mapState.accuracyMeters!,
+                      useRadiusInMeter: true,
+                      color: AppColors.reticle.withValues(alpha: 0.12),
+                      borderColor: AppColors.reticle.withValues(alpha: 0.5),
+                      borderStrokeWidth: 1,
                     ),
                   ],
                 ),
 
-              // 6. Active Worker Badges Markers Layer
-              if (_showBadges)
+              // Where active evacuation orders were issued
+              if (orderMarkers.isNotEmpty)
                 MarkerLayer(
-                  markers: mapState.workerBadges.map((badge) {
-                    return Marker(
-                      point: badge.position,
+                  markers: [
+                    for (final o in orderMarkers)
+                      Marker(
+                        point: LatLng(o.latitude!, o.longitude!),
+                        width: 40,
+                        height: 40,
+                        child: const Tooltip(
+                          message: 'Evacuation order issued here',
+                          child: Icon(Icons.emergency_rounded,
+                              color: AppColors.critical, size: 34),
+                        ),
+                      ),
+                  ],
+                ),
+
+              // This worker
+              if (position != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: position,
                       width: 96,
                       height: 74,
                       child: WorkerBadgeMarker(
-                        data: badge,
-                        onTap: () {
-                          // Find zone containing this badge. A badge outside
-                          // every sector clears the selection instead of
-                          // opening an unrelated first zone.
-                          FacilityZone? zone;
-                          for (final z in mapState.zones) {
-                            if (z.id == badge.currentZoneId) {
-                              zone = z;
-                              break;
-                            }
-                          }
-                          notifier.selectZone(zone);
-                        },
+                        data: WorkerMarkerData(
+                          badgeId: workerLabel(workerId),
+                          position: position,
+                          estimatedPpm: latest?.estimatedPpm,
+                          status: latest?.status,
+                        ),
                       ),
-                    );
-                  }).toList(),
+                    ),
+                  ],
                 ),
             ],
           ),
 
-          // ── Top-Anchored Floating Dose Advisory Card ──────────────────────
+          // Latest reading + GPS state
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
               child: DoseAdvisoryCard(
-                telemetry: mapState.telemetry,
+                latestReading: latest,
+                gpsLabel: mapState.statusLabel,
+                isGpsLive: mapState.status == LocationStatus.live,
                 onBack: () {
                   if (widget.onNavigateToLogs != null) {
                     widget.onNavigateToLogs!();
@@ -226,46 +202,38 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
             ),
           ),
 
-          // ── Floating Action Map Controls (Right Side) ────────────────────
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeInOutCubic,
+          // No position: explain why, offer a fix
+          if (position == null) _LocationNotice(status: mapState.status),
+
+          // Map controls
+          Positioned(
             right: 16,
-            bottom: mapState.selectedZone == null
-                ? (hasBottomNav ? 96.0 : 36.0)
-                : (_isSheetExpanded
-                    ? (hasBottomNav ? 415.0 : 340.0)
-                    : (hasBottomNav ? 165.0 : 105.0)),
+            bottom: bottomInset + 24,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildMapControl(
                   icon: Icons.my_location_rounded,
-                  tooltip: 'Recenter on My Badge',
-                  onTap: () {
-                    final pos = notifier.getCurrentWorkerPosition();
-                    _mapController.move(pos, 17.2);
-                  },
+                  tooltip: 'Recenter on my position',
+                  onTap: position == null
+                      ? null
+                      : () => _mapController.move(position, 17.2),
                 ),
                 const SizedBox(height: 10),
                 _buildMapControl(
                   icon: Icons.zoom_in_rounded,
-                  tooltip: 'Zoom In',
-                  onTap: () {
-                    final currentZoom = _mapController.camera.zoom;
-                    _mapController.move(
-                        _mapController.camera.center, currentZoom + 1.0);
-                  },
+                  tooltip: 'Zoom in',
+                  onTap: () => _mapController.move(
+                      _mapController.camera.center,
+                      _mapController.camera.zoom + 1),
                 ),
                 const SizedBox(height: 6),
                 _buildMapControl(
                   icon: Icons.zoom_out_rounded,
-                  tooltip: 'Zoom Out',
-                  onTap: () {
-                    final currentZoom = _mapController.camera.zoom;
-                    _mapController.move(
-                        _mapController.camera.center, currentZoom - 1.0);
-                  },
+                  tooltip: 'Zoom out',
+                  onTap: () => _mapController.move(
+                      _mapController.camera.center,
+                      _mapController.camera.zoom - 1),
                 ),
                 const SizedBox(height: 10),
                 _buildMapControl(
@@ -273,127 +241,75 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                       ? Icons.satellite_alt_rounded
                       : Icons.map_rounded,
                   tooltip: _layerMode == MapLayerMode.satellite
-                      ? 'Satellite View Active (Tap for Dark Schematic)'
-                      : 'Dark Schematic Active (Tap for Satellite)',
+                      ? 'Satellite view (tap for dark map)'
+                      : 'Dark map (tap for satellite)',
                   isActive: _layerMode == MapLayerMode.satellite,
-                  onTap: () {
-                    setState(() {
-                      _layerMode = _layerMode == MapLayerMode.satellite
-                          ? MapLayerMode.darkMatter
-                          : MapLayerMode.satellite;
-                    });
-                  },
-                ),
-                const SizedBox(height: 6),
-                _buildMapControl(
-                  icon: Icons.layers_rounded,
-                  tooltip: 'Toggle Sector Polygons',
-                  isActive: _showPolygons,
-                  onTap: () {
-                    setState(() => _showPolygons = !_showPolygons);
-                  },
-                ),
-                const SizedBox(height: 6),
-                _buildMapControl(
-                  icon: Icons.route_rounded,
-                  tooltip: 'Toggle Movement Trail',
-                  isActive: _showTrail,
-                  onTap: () {
-                    setState(() => _showTrail = !_showTrail);
-                  },
-                ),
-                const SizedBox(height: 6),
-                _buildMapControl(
-                  icon: Icons.sensors_rounded,
-                  tooltip: 'Toggle Active Badges',
-                  isActive: _showBadges,
-                  onTap: () {
-                    setState(() => _showBadges = !_showBadges);
-                  },
+                  onTap: () => setState(() {
+                    _layerMode = _layerMode == MapLayerMode.satellite
+                        ? MapLayerMode.darkMatter
+                        : MapLayerMode.satellite;
+                  }),
                 ),
               ],
             ),
           ),
 
-          // ── Emergency Evacuation Toast Banner (If Active) ─────────────────
-          if (mapState.isEvacuationRequested)
-            Positioned(
-              left: 16,
-              right: 16,
-              top: 140,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.critical,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.critical.withValues(alpha: 0.5),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
+          // Evacuation broadcast
+          Positioned(
+            left: 16,
+            bottom: bottomInset + 24,
+            child: FloatingActionButton.extended(
+              heroTag: 'evacuate',
+              backgroundColor: AppColors.critical,
+              foregroundColor: Colors.white,
+              onPressed: evac.isBroadcasting
+                  ? null
+                  : () => confirmAndBroadcastEvacuation(context, ref),
+              icon: evac.isBroadcasting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2),
                     )
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.emergency_rounded,
-                        color: Colors.white, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        // Name the evacuated zone — not whichever zone is
-                        // currently selected, which relabelled the order as
-                        // soon as another sector was tapped.
-                        'EVACUATION ORDER BROADCAST FOR ${_evacuatedZoneName(mapState)}',
-                        style: GoogleFonts.jetBrainsMono(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  : const Icon(Icons.campaign_rounded),
+              label: Text(
+                'EVACUATE',
+                style: GoogleFonts.jetBrainsMono(
+                    fontWeight: FontWeight.bold, letterSpacing: 1),
               ),
             ),
+          ),
 
-          // ── Interactive Zone Bottom Sheet ─────────────────────────────────
-          if (mapState.selectedZone != null)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: hasBottomNav ? 78.0 : 16.0,
-                ),
-                child: ZoneBottomSheet(
-                  zone: mapState.selectedZone!,
-                  onExpandedChanged: (expanded) {
-                    setState(() => _isSheetExpanded = expanded);
-                  },
-                  onClose: () => notifier.selectZone(null),
-                  onRequestEvacuation: () {
-                    notifier.requestSectorEvacuation(mapState.selectedZone!.id);
-                  },
+          // Tile attribution required by Esri / CARTO / OpenStreetMap
+          // (OPEN-11). Sits above the bottom navigation bar.
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: bottomInset,
+            child: IgnorePointer(
+              child: Text(
+                _layerMode == MapLayerMode.satellite
+                    ? 'Imagery © Esri, Maxar, Earthstar Geographics'
+                    : '© OpenStreetMap contributors © CARTO',
+                textAlign: TextAlign.left,
+                style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 9,
+                  shadows: const [Shadow(blurRadius: 3)],
                 ),
               ),
             ),
+          ),
         ],
       ),
     );
   }
 
-  String _evacuatedZoneName(FacilityMapState state) {
-    for (final zone in state.zones) {
-      if (zone.id == state.evacuatedZoneId) return zone.name;
-    }
-    return 'SECTOR';
-  }
-
   Widget _buildMapControl({
     required IconData icon,
     required String tooltip,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     bool isActive = false,
   }) {
     return Container(
@@ -402,21 +318,23 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
             ? AppColors.accent
             : AppColors.surface.withValues(alpha: 0.9),
         shape: BoxShape.circle,
-        border: Border.all(
-          color: isActive ? Colors.white : AppColors.border,
-          width: 1,
-        ),
+        border: Border.all(color: isActive ? Colors.white : AppColors.border),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.5),
             blurRadius: 8,
             offset: const Offset(0, 2),
-          )
+          ),
         ],
       ),
       child: IconButton(
-        icon: Icon(icon,
-            color: isActive ? Colors.white : AppColors.textPrimary, size: 20),
+        icon: Icon(
+          icon,
+          color: onTap == null
+              ? AppColors.textDisabled
+              : (isActive ? Colors.white : AppColors.textPrimary),
+          size: 20,
+        ),
         tooltip: tooltip,
         onPressed: onTap,
       ),
@@ -424,37 +342,77 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
   }
 }
 
-/// Custom industrial grid overlay simulating high-tech facility schematic blueprints.
-class _IndustrialGridOverlay extends StatelessWidget {
-  const _IndustrialGridOverlay();
+class _LocationNotice extends ConsumerWidget {
+  const _LocationNotice({required this.status});
+
+  final LocationStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _GridPainter(),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (String text, String? action, Future<void> Function()? onAction) =
+        switch (status) {
+      LocationStatus.permissionDenied => (
+          'Location permission is off, so your position can\'t be shown or '
+              'attached to an evacuation broadcast.',
+          'OPEN SETTINGS',
+          () async {
+            await Geolocator.openAppSettings();
+          },
+        ),
+      LocationStatus.serviceDisabled => (
+          'Location services are turned off on this device.',
+          'TURN ON',
+          () async {
+            await Geolocator.openLocationSettings();
+          },
+        ),
+      LocationStatus.error => (
+          'Your position is unavailable.',
+          'RETRY',
+          () => ref.read(facilityMapProvider.notifier).startTracking(),
+        ),
+      _ => ('Waiting for a GPS fix…', null, null),
+    };
+
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 40),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.surface.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              status == LocationStatus.searching ||
+                      status == LocationStatus.idle
+                  ? Icons.gps_not_fixed_rounded
+                  : Icons.location_off_rounded,
+              color: AppColors.warning,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                  color: AppColors.textPrimary, fontSize: 13, height: 1.4),
+            ),
+            if (action != null) ...[
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: onAction,
+                child: Text(action,
+                    style: GoogleFonts.jetBrainsMono(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
-}
-
-class _GridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF1E2638).withValues(alpha: 0.25)
-      ..strokeWidth = 0.5;
-
-    const step = 45.0;
-    for (double x = 0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (double y = 0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

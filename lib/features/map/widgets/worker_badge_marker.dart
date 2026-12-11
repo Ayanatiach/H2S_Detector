@@ -145,7 +145,7 @@ class _WorkerBadgeMarkerState extends State<WorkerBadgeMarker>
                 border: Border.all(color: AppColors.border, width: 0.5),
               ),
               child: Text(
-                '${widget.data.estimatedPpm.toStringAsFixed(1)} ppm',
+                widget.data.ppmLabel,
                 style: GoogleFonts.jetBrainsMono(
                   color: statusColor,
                   fontSize: 8,

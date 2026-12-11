@@ -10,6 +10,7 @@ import '../map/views/facility_map.dart';
 import '../scanner/scanner_screen.dart';
 import '../team/views/team_safety_screen.dart';
 import '../../widgets/calibration_required_dialog.dart';
+import '../../widgets/evacuation_widgets.dart';
 
 /// Main Shell hosting the docked athletic 4-tab navigation:
 ///   1. ZONES (Facility Radar Map)
@@ -85,11 +86,21 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             children: [
               FacilityMapScreen(
                 onNavigateToLogs: () => _onTabTapped(3),
+                // GPS (and its permission prompt) only while ZONES is open.
+                isVisible: _currentIndex == 0,
               ), // 0: ZONES
               const SizedBox.shrink(), // 1: Center Scan CTA placeholder
-              const TeamSafetyScreen(), // 2: TEAM
+              TeamSafetyScreen(isVisible: _currentIndex == 2), // 2: TEAM
               const GasDetectorGraphScreen(), // 3: LOGS
             ],
+          ),
+
+          // ── Evacuation alarm (any tab) ────────────────────────────────────
+          const Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: EvacuationAlarmBanner(),
           ),
 
           // ── Docked Athletic Bottom Navigation Bar ─────────────────────────

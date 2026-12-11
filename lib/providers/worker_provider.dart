@@ -26,3 +26,13 @@ Future<String> loadWorkerId() async {
   }
   return id;
 }
+
+/// Short display label for a worker id, e.g. `WRK-1A2B`.
+///
+/// Worker ids are random device UUIDs; the first four hex digits are enough
+/// to tell the people on one shift apart.
+String workerLabel(String workerId) {
+  final hex = workerId.replaceAll('-', '').toUpperCase();
+  final short = hex.length >= 4 ? hex.substring(0, 4) : hex;
+  return 'WRK-$short';
+}

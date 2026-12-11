@@ -40,6 +40,18 @@ final isOnlineProvider = Provider<bool>((ref) {
   );
 });
 
+// ── Supabase ──────────────────────────────────────────────────────────────────
+
+/// The Supabase service, or null when `Supabase.initialize()` failed or never
+/// ran (offline-only mode, and widget tests).
+final supabaseServiceProvider = Provider<SupabaseService?>((ref) {
+  try {
+    return SupabaseService(Supabase.instance.client);
+  } catch (_) {
+    return null;
+  }
+});
+
 // ── Sync State ────────────────────────────────────────────────────────────────
 
 enum SyncStatus { idle, syncing, success, failed, offline }
@@ -101,7 +113,7 @@ class SyncNotifier extends StateNotifier<SyncState> {
   Future<void> _init() async {
     // Previously nothing ever attached a SupabaseService, so the queue was
     // never uploaded. Connect to the client initialised in main().
-    _supabase ??= _connectSupabase();
+    _supabase ??= _ref.read(supabaseServiceProvider);
     try {
       final prefs = await SharedPreferences.getInstance();
       _queue = OfflineQueueService(prefs);
@@ -110,16 +122,6 @@ class SyncNotifier extends StateNotifier<SyncState> {
     }
     if (!mounted) return;
     state = state.copyWith(queueLength: _queue!.queueLength);
-  }
-
-  /// Returns a service bound to the global Supabase client, or null when
-  /// `Supabase.initialize()` failed or never ran (offline-only mode).
-  SupabaseService? _connectSupabase() {
-    try {
-      return SupabaseService(Supabase.instance.client);
-    } catch (_) {
-      return null;
-    }
   }
 
   void attachSupabase(SupabaseService service) {
@@ -161,7 +163,10 @@ class SyncNotifier extends StateNotifier<SyncState> {
     if (queue == null || _isFlushing || !mounted) return;
 
     final pending = queue.getQueue();
-    if (pending.isEmpty) return;
+    if (pending.isEmpty) {
+      await _restoreHistoryOnce();
+      return;
+    }
 
     final supabase = _supabase;
     if (supabase == null) {
@@ -196,6 +201,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
         queueLength: queue.queueLength,
         message: AppStrings.syncStatusOnline,
       );
+      _isFlushing = false;
+      await _restoreHistoryOnce();
     } catch (e) {
       if (!mounted) return;
       state = state.copyWith(
@@ -205,6 +212,24 @@ class SyncNotifier extends StateNotifier<SyncState> {
       );
     } finally {
       _isFlushing = false;
+    }
+  }
+
+  bool _historyRestored = false;
+
+  /// Once per app run, merge this device's readings from Supabase into the
+  /// local history (e.g. after a reinstall that kept the auth session, or
+  /// readings saved before history was persisted).
+  Future<void> _restoreHistoryOnce() async {
+    final supabase = _supabase;
+    if (_historyRestored || supabase == null || !mounted) return;
+    try {
+      final remote = await supabase.fetchOwnReadings();
+      if (!mounted) return;
+      _ref.read(readingsHistoryProvider.notifier).mergeRemote(remote);
+      _historyRestored = true;
+    } catch (_) {
+      // Not critical: retried on the next reconnect.
     }
   }
 
@@ -220,13 +245,4 @@ class SyncNotifier extends StateNotifier<SyncState> {
 /// Global sync provider.
 final syncProvider = StateNotifierProvider<SyncNotifier, SyncState>((ref) {
   return SyncNotifier(ref);
-});
-
-// ── Readings List ─────────────────────────────────────────────────────────────
-
-/// All readings from Supabase for the current worker (async fetch).
-final readingsProvider =
-    FutureProvider<List<DosimeterReading>>((ref) async {
-  // For demo/offline mode, return empty if Supabase not configured
-  return [];
 });

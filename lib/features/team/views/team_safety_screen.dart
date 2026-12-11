@@ -7,12 +7,50 @@ import '../../../providers/theme_provider.dart';
 import '../models/team_member.dart';
 import '../providers/team_provider.dart';
 
-/// Screen displaying active on-site personnel, live dosimeter readings, and safety status.
-class TeamSafetyScreen extends ConsumerWidget {
-  const TeamSafetyScreen({super.key});
+/// Workers who scanned during the current shift window and their latest
+/// real readings.
+class TeamSafetyScreen extends ConsumerStatefulWidget {
+  const TeamSafetyScreen({super.key, this.isVisible = true});
+
+  /// Whether the tab is on screen; the roster refreshes only while it is.
+  final bool isVisible;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TeamSafetyScreen> createState() => _TeamSafetyScreenState();
+}
+
+class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
+  // Captured up front: `ref` must not be used in dispose().
+  late final TeamNotifier _notifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifier = ref.read(teamProvider.notifier);
+    _syncVisibility();
+  }
+
+  @override
+  void didUpdateWidget(TeamSafetyScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isVisible != widget.isVisible) _syncVisibility();
+  }
+
+  void _syncVisibility() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notifier.setVisible(widget.isVisible);
+    });
+  }
+
+  @override
+  void dispose() {
+    // The provider outlives this widget; stop its polling with us.
+    _notifier.setVisible(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     final teamState = ref.watch(teamProvider);
     final teamNotifier = ref.read(teamProvider.notifier);
@@ -44,8 +82,12 @@ class TeamSafetyScreen extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // RAD-NET Live Pill
-                        Container(
+                        // Cloud roster status (was a fake "RAD-NET LIVE")
+                        GestureDetector(
+                          onTap: teamState.isCloudAvailable
+                              ? teamNotifier.refresh
+                              : null,
+                          child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
@@ -58,17 +100,26 @@ class TeamSafetyScreen extends ConsumerWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: const BoxDecoration(
-                                  color: KineticColors.electricCyan,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
+                              teamState.isLoading
+                                  ? const SizedBox(
+                                      width: 8,
+                                      height: 8,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.5,
+                                        color: KineticColors.electricCyan,
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: _cloudColor(teamState),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
                               const SizedBox(width: 6),
                               Text(
-                                'RAD-NET LIVE',
+                                _cloudLabel(teamState),
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
@@ -78,6 +129,7 @@ class TeamSafetyScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
+                        ),
                         ),
 
                         // Actions: Theme toggle & User Profile
@@ -139,7 +191,7 @@ class TeamSafetyScreen extends ConsumerWidget {
                           ),
                         ),
                         Text(
-                          'FACILITY 09',
+                          'LAST 12 H',
                           style: GoogleFonts.jetBrainsMono(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -218,7 +270,7 @@ class TeamSafetyScreen extends ConsumerWidget {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'ON-SITE PERSONNEL',
+                                'SCANNED THIS SHIFT',
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
@@ -229,7 +281,8 @@ class TeamSafetyScreen extends ConsumerWidget {
                             ],
                           ),
                           Text(
-                            '${teamState.members.length} Workers Active',
+                            '${teamState.members.length} '
+                            '${teamState.members.length == 1 ? 'Worker' : 'Workers'}',
                             style: GoogleFonts.barlowCondensed(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
@@ -266,12 +319,13 @@ class TeamSafetyScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          // Avg Dose Column
+                          // Highest reading this shift
                           Expanded(
                             child: _buildMetricTile(
-                              title: 'ppm·h Avg',
-                              value:
-                                  teamState.averageShiftDose.toStringAsFixed(2),
+                              title: 'Peak ppm',
+                              value: teamState.members.isEmpty
+                                  ? '--'
+                                  : teamState.peakPpm.toStringAsFixed(1),
                               valueColor: textCol,
                               isDark: isDark,
                             ),
@@ -289,7 +343,7 @@ class TeamSafetyScreen extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Text(
-                  'ACTIVE PERSONNEL ROSTER',
+                  'WORKERS — LATEST SCAN',
                   style: GoogleFonts.jetBrainsMono(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -299,6 +353,33 @@ class TeamSafetyScreen extends ConsumerWidget {
                 ),
               ),
             ),
+
+            // ── Empty state ─────────────────────────────────────────────────
+            if (teamState.members.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderCol),
+                    ),
+                    child: Text(
+                      teamState.isCloudAvailable
+                          ? 'No scans in the last 12 hours.\nWorkers appear here once they save a reading.'
+                          : 'No scans in the last 12 hours.\nCloud sync is not configured, so only this device is shown.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: secondaryText,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
 
             // ── Team Members List ───────────────────────────────────────────
             SliverPadding(
@@ -328,6 +409,23 @@ class TeamSafetyScreen extends ConsumerWidget {
       ),
     );
   }
+
+  static Color _cloudColor(TeamState s) {
+    if (!s.isCloudAvailable) return KineticColors.amber;
+    if (s.error != null) return KineticColors.amber;
+    return KineticColors.electricCyan;
+  }
+
+  static String _cloudLabel(TeamState s) {
+    if (!s.isCloudAvailable) return 'THIS DEVICE ONLY';
+    if (s.error != null) return 'OFFLINE · TAP TO RETRY';
+    final t = s.lastUpdated;
+    if (t == null) return 'LOADING TEAM…';
+    return 'UPDATED ${_hhmm(t)}';
+  }
+
+  static String _hhmm(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   Widget _buildFilterPill({
     required String label,
@@ -437,25 +535,23 @@ class TeamSafetyScreen extends ConsumerWidget {
         color: cardBg,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: member.id == 'WRK-CURRENT'
+          color: member.isCurrentUser
               ? KineticColors.blazeOrange.withValues(alpha: 0.5)
               : borderCol,
-          width: member.id == 'WRK-CURRENT' ? 1.5 : 1.0,
+          width: member.isCurrentUser ? 1.5 : 1.0,
         ),
       ),
       child: Row(
         children: [
-          // Initials Avatar
           CircleAvatar(
             radius: 20,
-            backgroundColor: member.avatarColor,
-            child: Text(
-              member.initials,
-              style: GoogleFonts.barlowCondensed(
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-              ),
+            backgroundColor: member.isCurrentUser
+                ? KineticColors.blazeOrange
+                : member.statusColor.withValues(alpha: 0.8),
+            child: Icon(
+              member.isCurrentUser ? Icons.person_rounded : Icons.badge_rounded,
+              size: 18,
+              color: Colors.white,
             ),
           ),
           const SizedBox(width: 12),
@@ -469,7 +565,9 @@ class TeamSafetyScreen extends ConsumerWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        member.name,
+                        member.isCurrentUser
+                            ? '${member.label} (YOU)'
+                            : member.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
@@ -481,7 +579,8 @@ class TeamSafetyScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      member.badgeId,
+                      '${member.scanCount} '
+                      '${member.scanCount == 1 ? 'SCAN' : 'SCANS'}',
                       style: GoogleFonts.jetBrainsMono(
                         fontSize: 9,
                         color: secondaryText,
@@ -491,7 +590,7 @@ class TeamSafetyScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  member.role,
+                  'Peak ${member.peakPpm.toStringAsFixed(2)} ppm this shift',
                   style: GoogleFonts.inter(
                     fontSize: 11,
                     color: secondaryText,
@@ -501,14 +600,14 @@ class TeamSafetyScreen extends ConsumerWidget {
                 Row(
                   children: [
                     Icon(
-                      Icons.place_rounded,
+                      Icons.schedule_rounded,
                       size: 11,
                       color: secondaryText,
                     ),
                     const SizedBox(width: 3),
                     Flexible(
                       child: Text(
-                        member.zoneName,
+                        'LAST SCAN ${_hhmm(member.lastScanAt)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.jetBrainsMono(
@@ -566,7 +665,7 @@ class TeamSafetyScreen extends ConsumerWidget {
                 text: TextSpan(
                   children: [
                     TextSpan(
-                      text: member.currentPpm.toStringAsFixed(2),
+                      text: member.latestPpm.toStringAsFixed(2),
                       style: GoogleFonts.jetBrainsMono(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,

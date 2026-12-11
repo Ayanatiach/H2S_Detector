@@ -3,62 +3,32 @@ import 'package:latlong2/latlong.dart';
 import '../../../../models/exposure_status.dart';
 import '../../../../core/constants/app_colors.dart';
 
-/// Telemetry marker data for a worker badge on the facility map.
+/// Data for the current worker's marker on the map.
 class WorkerMarkerData {
   const WorkerMarkerData({
     required this.badgeId,
-    required this.workerName,
     required this.position,
-    required this.deltaE,
-    required this.estimatedPpm,
-    required this.status,
-    this.isCurrentUser = false,
-    required this.lastSeen,
-    this.currentZoneId,
+    this.estimatedPpm,
+    this.status,
+    this.isCurrentUser = true,
   });
 
   final String badgeId;
-  final String workerName;
   final LatLng position;
-  final double deltaE;
-  final double estimatedPpm;
-  final ExposureStatus status;
+
+  /// Latest reading, or null before the first scan.
+  final double? estimatedPpm;
+  final ExposureStatus? status;
   final bool isCurrentUser;
-  final DateTime lastSeen;
-  final String? currentZoneId;
 
-  Color get statusColor {
-    switch (status) {
-      case ExposureStatus.safe:
-        return AppColors.safe;
-      case ExposureStatus.warning:
-        return AppColors.warning;
-      case ExposureStatus.critical:
-        return AppColors.critical;
-    }
-  }
+  Color get statusColor => switch (status) {
+        ExposureStatus.safe => AppColors.safe,
+        ExposureStatus.warning => AppColors.warning,
+        ExposureStatus.critical => AppColors.critical,
+        null => AppColors.textSecondary,
+      };
 
-  WorkerMarkerData copyWith({
-    String? badgeId,
-    String? workerName,
-    LatLng? position,
-    double? deltaE,
-    double? estimatedPpm,
-    ExposureStatus? status,
-    bool? isCurrentUser,
-    DateTime? lastSeen,
-    String? currentZoneId,
-  }) {
-    return WorkerMarkerData(
-      badgeId: badgeId ?? this.badgeId,
-      workerName: workerName ?? this.workerName,
-      position: position ?? this.position,
-      deltaE: deltaE ?? this.deltaE,
-      estimatedPpm: estimatedPpm ?? this.estimatedPpm,
-      status: status ?? this.status,
-      isCurrentUser: isCurrentUser ?? this.isCurrentUser,
-      lastSeen: lastSeen ?? this.lastSeen,
-      currentZoneId: currentZoneId ?? this.currentZoneId,
-    );
-  }
+  String get ppmLabel => estimatedPpm == null
+      ? '-- ppm'
+      : '${estimatedPpm!.toStringAsFixed(1)} ppm';
 }

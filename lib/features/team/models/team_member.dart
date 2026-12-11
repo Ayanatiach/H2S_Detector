@@ -2,31 +2,34 @@ import 'package:material_ui/material_ui.dart';
 import '../../../models/exposure_status.dart';
 import '../../../core/theme/kinetic_colors.dart';
 
-/// Representation of an on-site industrial worker and their live dosimeter badge.
+/// A worker who has scanned during the current shift window, summarised
+/// from their real readings.
 class TeamMember {
   const TeamMember({
-    required this.id,
-    required this.badgeId,
-    required this.name,
-    required this.initials,
-    required this.role,
-    required this.zoneName,
-    required this.currentPpm,
-    required this.shiftDosePpmH,
+    required this.workerId,
+    required this.label,
+    required this.isCurrentUser,
+    required this.latestPpm,
+    required this.peakPpm,
     required this.status,
-    required this.avatarColor,
+    required this.lastScanAt,
+    required this.scanCount,
   });
 
-  final String id;
-  final String badgeId;
-  final String name;
-  final String initials;
-  final String role;
-  final String zoneName;
-  final double currentPpm;
-  final double shiftDosePpmH;
+  final String workerId;
+
+  /// Display label, e.g. `WRK-1A2B` (workers are anonymous device ids).
+  final String label;
+  final bool isCurrentUser;
+  final double latestPpm;
+
+  /// Highest reading in the shift window.
+  final double peakPpm;
+
+  /// Status of the latest reading.
   final ExposureStatus status;
-  final Color avatarColor;
+  final DateTime lastScanAt;
+  final int scanCount;
 
   Color get statusColor {
     switch (status) {
@@ -46,8 +49,6 @@ class TeamMember {
       case ExposureStatus.warning:
         return 'WARN';
       case ExposureStatus.critical:
-        // Was 'ELEVATED' — the app's label for the *warning* tier — which
-        // understated a ceiling breach.
         return 'DANGER';
     }
   }

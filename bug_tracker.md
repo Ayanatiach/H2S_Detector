@@ -1,15 +1,19 @@
 # H₂S Detector — Bug Tracker
 
-Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
+Full-app audit: 2026-11-30 · Open items resolved 2026-12-01 · Scope: `lib/`, `test/`, Android/iOS config, Supabase, README
 
-**Status legend:** ✅ Fixed in working tree · 🔶 Open, needs a product/backend decision · 🔍 Needs on-device verification
+**Status legend:** ✅ Fixed · ⏳ Fixed in the app, waiting for the Supabase migration to be applied · 🔶 Open · 🔍 Needs on-device verification
 
-> ✅ **Compiled and tested** on 2026-11-30 with Flutter 3.50.1 / Dart 3.14.0:
-> - `flutter analyze`: 0 errors, 0 warnings. The 32 infos are all the framework-wide `package:flutter/material.dart is deprecated` notice (Flutter ≥ 3.47), not caused by these fixes.
-> - `flutter test`: 40 passed, 1 skipped (the opt-in live Supabase test). Each test file also passes when run on its own.
+> ✅ **Compiled and tested** on 2026-12-01 with Flutter 3.50.1 / Dart 3.14.0, after resolving the OPEN items:
+> - `flutter analyze`: no issues.
+> - `flutter test`: 46 passed, 1 skipped (the opt-in live Supabase test). Each test file also passes on its own.
 > - `flutter build ios --simulator --debug`: builds.
 >
-> **Not covered:** an Android build (no Android SDK on the audit machine) and on-device behaviour. Use the [device checklist](#verification-checklist).
+> ✅ **Release build pass (2026-12-12), v1.0.0:** `flutter build apk --release` (Android SDK 36, AGP 9.1.1) and `flutter build ios --release --no-codesign` both build; the APK is signed with the release key; the iOS app launches in the simulator. Two Android-only bugs surfaced (BUG-028, BUG-029).
+>
+> ✅ **Migration applied** to the live project: [`supabase/migrations/20261201120000_auth_rls_and_evacuations.sql`](supabase/migrations/20261201120000_auth_rls_and_evacuations.sql) (security advisor: no issues). *Allow anonymous sign-ins* must be enabled in the dashboard or cloud sync, TEAM and EVACUATE report an error (nothing is faked).
+>
+> **Not covered:** on-device behaviour (real camera, real colour readings, permission prompts on a physical iPhone and Android phone). Use the [device checklist](#verification-checklist).
 
 ## Summary
 
@@ -40,23 +44,29 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 | [BUG-023](#bug-023) | Low | UI | ΔE gauge doesn't repaint when its scale changes | ✅ |
 | [BUG-024](#bug-024) | Low | Calibration | Baseline load can crash without storage or overwrite a fresh calibration | ✅ |
 | [BUG-025](#bug-025) | Medium | Tests | Calibration widget tests hang 10 min unless another group runs first | ✅ |
-| [OPEN-01](#open-01) | Critical | Map | "BROADCAST ORDER" evacuation alerts nobody | 🔶 |
-| [OPEN-02](#open-02) | High | Map / Team / LOGS | Simulated data is presented as live telemetry | 🔶 |
-| [OPEN-03](#open-03) | High | Backend | No auth; RLS setup in README is incomplete | 🔶 |
-| [OPEN-04](#open-04) | High | Calibration | Any strip is accepted as the "unexposed" baseline | 🔶 |
+| [BUG-026](#bug-026) | Critical | Build | App doesn't compile after the `material_ui` migration | ✅ |
+| [BUG-027](#bug-027) | Medium | Sync | Uploaded timestamps had no timezone (shifted by the phone's UTC offset) | ✅ |
+| [BUG-028](#bug-028) | Critical | Build | Android release build fails: AGP 9.1.0 is below Flutter's minimum | ✅ |
+| [BUG-029](#bug-029) | Low | Android | APK requested microphone and storage permissions it never uses | ✅ |
+| [OPEN-01](#open-01) | Critical | Map | "BROADCAST ORDER" evacuation alerted nobody | ✅ |
+| [OPEN-02](#open-02) | High | Map / Team / LOGS | Simulated data presented as live telemetry | ✅ |
+| [OPEN-03](#open-03) | High | Backend | No auth; anyone with the key could read and overwrite all readings | ✅ |
+| [OPEN-04](#open-04) | High | Calibration | Any strip was accepted as the "unexposed" baseline | ✅ |
 | [OPEN-05](#open-05) | High | Vision | Auto exposure / white balance drift between calibration and scan | 🔶 |
-| [OPEN-06](#open-06) | Medium | Domain | 10 ppm vs 20 ppm OSHA limits used inconsistently | 🔶 |
-| [OPEN-07](#open-07) | Medium | Data | Reading history is lost on app restart | 🔶 |
-| [OPEN-08](#open-08) | Medium | Map | Location permission requested at launch but not used | 🔶 |
-| [OPEN-09](#open-09) | Medium | Sync | Sync status isn't shown anywhere in the live UI | 🔶 |
-| [OPEN-10](#open-10) | Low | Code health | Unreachable screens and a duplicate vision pipeline | 🔶 |
-| [OPEN-11](#open-11) | Low | Map | Map tile attribution missing (Esri / CARTO / OSM) | 🔶 |
-| [OPEN-12](#open-12) | Low | UI | Light theme only partially applied | 🔶 |
-| [OPEN-13](#open-13) | Low | Android | Release build signed with the debug key | 🔶 |
+| [OPEN-06](#open-06) | Medium | Domain | 10 ppm vs 20 ppm limits used inconsistently | ✅ |
+| [OPEN-07](#open-07) | Medium | Data | Reading history lost on app restart | ✅ |
+| [OPEN-08](#open-08) | Medium | Map | Location requested at launch but not used | ✅ |
+| [OPEN-09](#open-09) | Medium | Sync | Sync status not shown in the live UI | ✅ |
+| [OPEN-10](#open-10) | Low | Code health | Unreachable screens and a duplicate vision pipeline | ✅ |
+| [OPEN-11](#open-11) | Low | Map | Map tile attribution missing | ✅ |
+| [OPEN-12](#open-12) | Low | UI | Light theme only partially applied | ✅ |
+| [OPEN-13](#open-13) | Low | Android | Release build signed with the debug key | ✅ |
 | [OPEN-14](#open-14) | High | iOS | `permission_handler` may report camera as denied on iOS | 🔍 |
-| [OPEN-15](#open-15) | Low | Team | "Shift dose ppm·h" is a moving average, not a dose | 🔶 |
-| [OPEN-16](#open-16) | Low | Docs | README describes an uncalibrated fallback the app blocks | 🔶 |
-| [OPEN-17](#open-17) | Low | Performance | Full-resolution capture decoded just to average a small patch | 🔶 |
+| [OPEN-15](#open-15) | Low | Team | "Shift dose ppm·h" was a moving average | ✅ |
+| [OPEN-16](#open-16) | Low | Docs | README described an uncalibrated fallback the app blocks | ✅ |
+| [OPEN-17](#open-17) | Low | Performance | Full-resolution capture decoded to average a small patch | ✅ |
+| [OPEN-18](#open-18) | Medium | Backend | Any app session can broadcast or see evacuation orders | 🔶 |
+| [OPEN-19](#open-19) | Low | Data | Reinstalling the app starts a new identity | 🔶 |
 
 ---
 
@@ -242,135 +252,164 @@ Full-app audit: 2026-11-30 · Scope: `lib/`, `test/`, Android/iOS config, README
 - **Problem:** Group 5 never installed a `SharedPreferences` mock; it relied on group 3 having done so earlier in the same run. Running group 5 on its own (e.g. `--plain-name`, or an IDE "run test") made "Calibrated worker sees calibrated status…" wait on `SharedPreferences` until the 10-minute test timeout.
 - **Fix:** Group 5 sets fresh in-memory prefs in `setUp`. Verified: group 5 alone now passes in under a second.
 
+### BUG-026
+**App doesn't compile after the `material_ui` migration** · Critical · ✅
+
+- **Where:** [lib/app.dart](lib/app.dart), [pubspec.yaml](pubspec.yaml)
+- **Problem:** Commit `36e4bb8` switched imports to `package:material_ui`, which defines its own `TextTheme`. `GoogleFonts.interTextTheme()` still returns the `flutter/material.dart` `TextTheme`, so passing it to `ThemeData(textTheme:)` was a type error (4 analyzer errors) and the app didn't build. `material_ui` was also declared as `any`.
+- **Fix (`d9ea306`):** an `_interTextTheme()` helper applies `GoogleFonts.inter(textStyle:)` to each of the 15 styles, which keeps material_ui's type and gives the same fonts. `material_ui` is pinned to `^1.11.1`.
+
 ---
 
-## Open — needs a decision
+### BUG-027
+**Uploaded timestamps had no timezone** · Medium · ✅
+
+- **Where:** `toJson` in [lib/models/dosimeter_reading.dart](lib/models/dosimeter_reading.dart)
+- **Problem:** `createdAt.toIso8601String()` on a local `DateTime` has no offset, so Postgres stored it as UTC. On a phone in India (UTC+5:30) every reading was 5½ hours off in the database.
+- **Fix:** sent as UTC (`…Z`) and converted back to local time when read. Covered by a test.
+
+### BUG-028
+**Android release build failed** · Critical · ✅
+
+- **Where:** [android/settings.gradle.kts](android/settings.gradle.kts)
+- **Problem:** the first real Android build (the earlier audit had no Android SDK) stopped with "Android Gradle Plugin 9.1.0 is lower than Flutter's minimum 9.1.1".
+- **Fix:** AGP bumped to 9.1.1. `flutter build apk --release` now produces a 57.8 MB APK.
+
+### BUG-029
+**Unused microphone and storage permissions** · Low · ✅
+
+- **Where:** [android/app/src/main/AndroidManifest.xml](android/app/src/main/AndroidManifest.xml)
+- **Problem:** plugin manifests merged `RECORD_AUDIO` and `READ/WRITE_EXTERNAL_STORAGE` into the APK although the scanner takes stills only (`enableAudio: false`) and never touches shared storage.
+- **Fix:** removed with `tools:node="remove"`. The APK now asks only for camera, network state, internet, vibrate and location.
+
+---
+
+## Resolved 2026-12-01 (were "needs a decision")
+
+Decisions taken: real evacuation broadcast via Supabase, remove all simulated data, 10 ppm limit everywhere, Supabase Auth (anonymous sign-in).
 
 ### OPEN-01
-**"BROADCAST ORDER" evacuation alerts nobody** · Critical · 🔶
+**"BROADCAST ORDER" evacuation alerted nobody** · Critical · ✅
 
-- **Where:** `requestSectorEvacuation` in [lib/features/map/providers/facility_map_provider.dart](lib/features/map/providers/facility_map_provider.dart), [lib/features/map/widgets/zone_bottom_sheet.dart](lib/features/map/widgets/zone_bottom_sheet.dart)
-- **Problem:** The dialog says *"Broadcast mandatory evacuation alarm… All N on-site personnel will be commanded to evacuate"*. The action only changes local state on this phone: no network call, no push, no other device notified. In a real emergency that is dangerous.
-- **Decide:** implement a real broadcast (Supabase Realtime / push), or relabel it as a simulation, or remove it.
+- **Was:** the dialog promised to command all on-site personnel to evacuate, but only changed local state on the phone that pressed it.
+- **Now:** **EVACUATE** on the map inserts a row in `evacuation_orders` (with the issuer's GPS position, if available). Every running app subscribes via Supabase Realtime ([lib/providers/evacuation_provider.dart](lib/providers/evacuation_provider.dart)) and shows a red alarm banner on every tab, with a vibration and system alert sound for new orders. The issuer can send "ALL CLEAR". The confirmation dialog states that it reaches only devices with the app and a connection and does not sound site alarms. If it can't be sent (offline, cloud not configured, error), the user is told the order was **NOT** sent.
+- **Migration applied.** Needs *Allow anonymous sign-ins* enabled. See OPEN-18 for who may broadcast.
 
 ### OPEN-02
-**Simulated data presented as live** · High · 🔶
+**Simulated data presented as live** · High · ✅
 
-- **Map:** fixed zones in Houston, four fake co-workers, a dose rate that jitters every 4 s (`_tickTelemetry`), "RTK INDUSTRIAL LOCK (±0.4m)", hard-coded scrubber flows and badge counts.
-- **Team:** eight hard-coded workers, and their statuses contradict the app's thresholds (S. Chen at 0.15 ppm, D. Vance at 0.62, A. Kowalski at 0.58 are all "WARN", but < 1 ppm is SAFE). The map and team rosters also list different people.
-- **LOGS:** SENSOR TEMP 24.2 °C, HUMIDITY 48 %, BATTERY 87 %, "SENSOR PAIRED", "H2S SENSOR OK", "#H2S-9418 · NDIR", "RAD-NET LIVE". The phone has none of these sensors.
-- **Decide:** label them clearly as demo data, wire them to real sources, or remove them. Note that [test/kinetic_ui_test.dart](test/kinetic_ui_test.dart) asserts several of these strings.
+- **Map:** the five Houston zones, four fictional co-workers, movement trail, jittering dose rate and "RTK INDUSTRIAL LOCK" are removed. The map shows your real GPS position with its accuracy circle and your latest reading, plus where active evacuation orders were issued.
+- **Team:** the eight invented workers are removed. The roster is built from real readings: everyone who uploaded a scan in the last 12 h (refreshed every minute while the tab is open), plus your own local readings so you are listed offline.
+- **LOGS:** "RAD-NET LIVE", "SENSOR PAIRED", "H2S SENSOR OK", "#H2S-9418 · NDIR" and the SENSOR TEMP / HUMIDITY / BATTERY tiles are replaced by the sync status, calibration state, your worker label, and SCANS (12H), PEAK (12H) and CLOUD SYNC tiles.
 
 ### OPEN-03
-**No auth; README's RLS setup is incomplete** · High · 🔶
+**No auth; anyone with the key could read and overwrite all readings** · High · ✅
 
-- **Where:** [lib/core/constants/app_strings.dart](lib/core/constants/app_strings.dart), [README.md](README.md) §3
-- **Problem:** `worker_id` is a client-generated UUID with no authentication. Uploads use `upsert` by `id`. The publishable key in source is fine by design, but it means:
-  - If RLS is **off**, anyone with the key can read every worker's readings and overwrite any row.
-  - If RLS is **on** as the README instructs, it defines **no policies**, so every insert fails and BUG-001's sync will report failures.
-- **Decide:** add Supabase Auth (or at least policies: anon `insert` only, no `update`/`select` of other workers), then switch `upsert` to `insert` with conflict-ignore if updates aren't allowed.
+- **Found live (2026-12-01):** RLS on, with policies `Allow anon select / insert / update` all `true`, so anyone with the public key could read every worker's readings and overwrite any row.
+- **Now (app):** each device signs in anonymously on its first sync; uploads use insert-with-ignore-duplicates, so a re-sent reading never overwrites one on the server.
+- **Now (migration):** `user_id uuid default auth.uid()` on `dosimeter_logs`; `anon` loses all access; `authenticated` may insert only as itself (and not post-dated) and read its own rows plus everyone's last 12 h (TEAM tab); no update or delete.
+- **Applied** to the live project with `supabase db push`; the old anon policies are gone. Still needed in the dashboard: enable *Allow anonymous sign-ins*.
 
 ### OPEN-04
-**Any strip is accepted as the baseline** · High · 🔶
+**Any strip was accepted as the baseline** · High · ✅
 
-- **Where:** calibration path in [lib/features/scanner/scanner_screen.dart](lib/features/scanner/scanner_screen.dart)
-- **Problem:** Nothing checks that the calibration sample looks like an unexposed substrate. Calibrating on an already-exposed strip makes later exposure read as SAFE. BUG-005 now rejects dark frames, but not discoloured strips.
-- **Decide:** reject baselines too far (ΔE) from the factory substrate (95 / 0 / 5), with a threshold set empirically.
+- A calibration sample more than ΔE 20 from the factory substrate (95 / 0 / 5) is rejected with "This strip doesn't look unexposed…". The threshold (`maxBaselineDeviationDeltaE`) is provisional: tune it with real strips.
 
 ### OPEN-05
-**Camera auto exposure / white balance drift** · High · 🔶
+**Camera auto exposure / white balance drift** · High · 🔶 (partly fixed)
 
-- **Where:** [lib/providers/camera_provider.dart](lib/providers/camera_provider.dart)
-- **Problem:** Auto exposure normalises brightness and auto white balance shifts colour between captures. ΔE between calibration and a later scan therefore includes camera adjustments, not just strip colour change. The ppm curve itself is a placeholder (as the README states).
-- **Decide:** lock exposure/focus after calibration, add a printed reference patch on the badge for per-scan correction, and replace the linear curve with chamber-validated data.
+- **Done:** exposure and focus are metered on the measured centre patch instead of the whole frame.
+- **Still open:** white balance can't be locked through the `camera` plugin, and the ppm curve is a placeholder. Needs a printed reference patch on the badge for per-scan colour correction, and chamber-validated calibration data.
 
 ### OPEN-06
-**10 ppm vs 20 ppm limits used inconsistently** · Medium · 🔶
+**10 ppm vs 20 ppm limits used inconsistently** · Medium · ✅
 
-- **Where:** [lib/models/exposure_status.dart](lib/models/exposure_status.dart), [lib/features/scanner/scan_result_screen.dart](lib/features/scanner/scan_result_screen.dart), LOGS screen, zone cards
-- **Problem:** Status tiers use 20 ppm as the OSHA ceiling (critical ≥ 20), but the result screen's "OSHA PEL SCORE", "Within OSHA 8-hr PEL limit", the LOGS "OSHA PEL: 10.0 PPM" and the zone cards use 10 ppm. A 12 ppm scan shows **ELEVATED** and **"PEL EXCEEDED — action required"** at the same time.
-- **Decide:** pick the governing standard (OSHA general industry 20 ppm ceiling / 50 ppm peak; NIOSH, ACGIH and OSHA construction use 10 ppm) and use it everywhere.
+- One limit, 10 ppm (`ExposureThresholds.exposureLimitPpm`), everywhere. Tiers: SAFE < 1 ppm, ELEVATED 1–10 ppm, DANGER ≥ 10 ppm (ΔE 11.5 on the existing curve). The result screen shows "% of 10 ppm limit", LOGS shows "EXPOSURE LIMIT: 10 PPM", and the "CEILING: 20.0 PPM" label is gone.
 
 ### OPEN-07
-**Reading history lost on restart** · Medium · 🔶
+**Reading history lost on restart** · Medium · ✅
 
-- **Where:** [lib/providers/readings_provider.dart](lib/providers/readings_provider.dart), [lib/providers/sync_provider.dart](lib/providers/sync_provider.dart)
-- **Problem:** `readingsHistoryProvider` lives only in memory. After a restart the LOGS screen, trend chart and shift stats are empty. Uploaded readings are never fetched back: `readingsProvider` is a stub returning `[]`, and `SupabaseService.fetchReadings` / `readingsStream` are unused.
-- **Decide:** persist the shift's readings locally and/or load them from Supabase on start.
+- History is stored on the device (last 30 days, up to 500 readings) and, once per run, merged with this device's readings fetched back from Supabase.
 
 ### OPEN-08
-**Location requested at launch for no visible reason** · Medium · 🔶
+**Location requested at launch for no visible reason** · Medium · ✅
 
-- **Where:** `_tryGetRealLocation` in [lib/features/map/providers/facility_map_provider.dart](lib/features/map/providers/facility_map_provider.dart)
-- **Problem:** The ZONES tab is built eagerly by the shell's `IndexedStack`, so the location prompt appears at startup. The fix only changes a status string; the worker's marker never uses the real position.
-- **Decide:** use the position, or drop the request.
+- GPS starts only when the ZONES tab is opened and stops when you leave it. The position is now used (map marker, evacuation location). Denied permission or disabled location services are explained on the map, with a button to fix them. iOS usage strings were updated to match.
 
 ### OPEN-09
-**Sync status isn't shown in the live UI** · Medium · 🔶
+**Sync status not shown in the live UI** · Medium · ✅
 
-- **Where:** [lib/features/dashboard/sync_status_indicator.dart](lib/features/dashboard/sync_status_indicator.dart)
-- **Problem:** `SyncStatusIndicator` is only used by the unreachable `DashboardScreen`. Workers can't see that readings are queued or failing, even though the README promises this.
-- **Decide:** add the indicator to the LOGS header.
+- `SyncStatusIndicator` is in the LOGS header, and a CLOUD SYNC tile shows the queue.
 
 ### OPEN-10
-**Unreachable screens and a duplicate pipeline** · Low · 🔶
+**Unreachable screens and a duplicate pipeline** · Low · ✅
 
-- **Unreachable from the app:** `DashboardScreen`, `StatusHeaderCard`, `ExposureChartCard`, `SyncStatusIndicator`.
-- **Duplicate pipeline:** `CIELabEngine` (white baseline, 50 px crop) duplicates `ColorSpaceConverter` + `DeltaECalculator`. The app uses the latter, but the functional tests exercise the former, which gives false confidence.
-- **Other duplicates:** `KineticTheme` duplicates the themes built in `app.dart`. `GhostButton` is unused.
+- Deleted `DashboardScreen`, `StatusHeaderCard`, `ExposureChartCard`, `CIELabEngine` and `GhostButton`. The functional tests now exercise the app's real pipeline (`decodeAndSampleFrame` → `DeltaECalculator`). `KineticTheme` is now the single theme source, used by `app.dart`.
 
 ### OPEN-11
-**Map tile attribution missing** · Low · 🔶
+**Map tile attribution missing** · Low · ✅
 
-- **Where:** [lib/features/map/views/facility_map.dart](lib/features/map/views/facility_map.dart)
-- **Problem:** The Esri World Imagery and CARTO / OpenStreetMap tiles require visible attribution, and the map shows none. It needs placing above the bottom navigation bar.
+- Esri or CARTO / OpenStreetMap attribution (matching the selected layer) is shown above the navigation bar.
 
 ### OPEN-12
-**Light theme only partially applied** · Low · 🔶
+**Light theme only partially applied** · Low · ✅
 
-- **Problem:** The map, scanner, scan result, dialogs and zone sheet use the fixed dark `AppColors` palette. Toggling to light mode changes only the LOGS and TEAM tabs.
+- The scan result screen, calibration dialog, evacuation dialogs and ΔE gauge follow the theme (`AppPalette`). The scanner and map overlays stay dark on purpose: they sit on a camera feed or satellite imagery.
 
 ### OPEN-13
-**Release build signed with the debug key** · Low · 🔶
+**Release build signed with the debug key** · Low · ✅
 
-- **Where:** [android/app/build.gradle.kts](android/app/build.gradle.kts)
-- **Problem:** `release` uses `signingConfigs.getByName("debug")`. Configure a release keystore before distributing.
+- `android/app/build.gradle.kts` signs release builds with `android/key.properties` (git-ignored) when it exists. Without it, the build warns that it is debug-signed and must not be distributed. **You still need to create the keystore.**
 
 ### OPEN-14
 **`permission_handler` on iOS** · High · 🔍
 
-- **Problem:** `permission_handler` needs its permission macros (`PERMISSION_CAMERA=1`, `PERMISSION_LOCATION=1`) enabled for iOS builds, or `Permission.camera.request()` reports denied and the scanner never opens. This project builds iOS through Swift Package Manager and has no Podfile in the repo.
-- **Status:** the iOS simulator build succeeds through Swift Package Manager without CocoaPods, so the plugin compiles. Whether the permission *prompt* works can only be checked at runtime.
-- **Verify:** run on a real iPhone. If the camera reports "permanently denied" without ever prompting, configure the macros.
+- Unchanged: the simulator build succeeds via Swift Package Manager; whether the camera permission *prompt* works needs a real iPhone.
 
 ### OPEN-15
-**"Shift dose" is a moving average** · Low · 🔶
+**"Shift dose" was a moving average** · Low · ✅
 
-- **Where:** `_updateCurrentWorkerReading` in [lib/features/team/providers/team_provider.dart](lib/features/team/providers/team_provider.dart)
-- **Problem:** `shiftDosePpmH = old × 0.8 + ppm × 0.2` is an exponential moving average of concentration, not a time-integrated dose in ppm·h.
+- Removed with the fake roster. TEAM shows each worker's real latest and peak reading this shift instead.
 
 ### OPEN-16
-**README describes a fallback the app blocks** · Low · 🔶
+**README described a fallback the app blocks** · Low · ✅
 
-- **Problem:** The README says uncalibrated scans fall back to the factory baseline (95 / 0 / 5). The app hard-blocks scanning until calibrated. Update one or the other.
+- README rewritten: calibration is required, expires after 12 h, and is sanity-checked. The README also covers the 10 ppm limit, the Supabase setup and the new tabs.
 
 ### OPEN-17
-**Full-resolution capture for a small patch** · Low · 🔶
+**Full-resolution capture for a small patch** · Low · ✅
 
-- **Problem:** `ResolutionPreset.max` produces 12 MP+ JPEGs that take seconds to decode in pure Dart. BUG-013 moved this off the UI thread, but `ResolutionPreset.veryHigh`, or decoding a downscaled image, would make scans much faster with no loss for a patch average.
+- Capture uses `ResolutionPreset.high` (720p), still a ~144 px patch.
+
+---
+
+## Open
+
+### OPEN-18
+**Any app session can broadcast or see evacuation orders** · Medium · 🔶
+
+- Anonymous sign-in has no notion of a site or role, so anyone who installs the app (anywhere) can broadcast an order that every user sees, and see recent orders with the issuer's location.
+- **Decide:** site membership (e.g. a site code or invite) and/or a supervisor role for broadcasting. Enable CAPTCHA on anonymous sign-ins and consider rate-limiting inserts.
+
+### OPEN-19
+**Reinstalling the app starts a new identity** · Low · 🔶
+
+- The worker id and the anonymous session live on the device. After a reinstall, earlier cloud readings belong to the old session and are not restored to LOGS.
+- **Decide:** link anonymous accounts to a real login (email / SSO) if history must follow the worker.
 
 ---
 
 ## Verification checklist
 
-1. ✅ `flutter analyze`: no errors or warnings.
-2. ✅ `flutter test`: 40 passed; the live Supabase group is reported as *skipped*.
-3. ⬜ `flutter build apk`: not yet run (needs an Android SDK).
-4. ⬜ On an Android phone **and** an iPhone:
-   - First launch with no scans: LOGS shows `--` / "NO READING". The location prompt still appears (OPEN-08).
-   - Calibrate in a dark room: rejected with LOW LIGHT. Calibrate in good light: snackbar shows L*a*b*.
-   - Scan: the preview is not stretched; the strip on the calibrate point is what gets measured; the UI stays responsive while processing.
-   - Double-tap SAVE: one reading in the trend chart.
-   - Background the app on the scanner, then return: the preview resumes. Leave the scanner: the camera indicator turns off, and the app stays portrait.
-   - Airplane mode → save → reconnect: the row appears in `dosimeter_logs` (requires OPEN-03 policies if RLS is on).
-   - Switch the timeframe filter: the chart and time labels change.
+1. ✅ `flutter analyze`: no issues.
+2. ✅ `flutter test`: 46 passed; the live Supabase group is reported as *skipped*.
+3. ⬜ Apply the Supabase migration and enable anonymous sign-ins, then run `RUN_LIVE_SUPABASE_TESTS=1 flutter test test/app_functional_test.dart`.
+4. ⬜ `flutter build apk`: not yet run (needs an Android SDK).
+5. ⬜ On an Android phone **and** an iPhone:
+   - First launch: no location prompt until ZONES is opened; LOGS shows `--` / "NO READING".
+   - Calibrate on a used (discoloured) strip: rejected. In a dark room: LOW LIGHT. A clean strip in good light: accepted.
+   - Scan: the preview isn't stretched; the UI stays responsive; double-tapping SAVE stores one reading.
+   - Kill and reopen the app: the reading is still in LOGS.
+   - Airplane mode → save → reconnect: the row appears in `dosimeter_logs` with the right time.
+   - Two phones: a scan on one appears in the other's TEAM tab within a minute; EVACUATE on one shows the banner on the other; ALL CLEAR removes it.
+   - Toggle light theme: the scan result screen and dialogs follow it.
