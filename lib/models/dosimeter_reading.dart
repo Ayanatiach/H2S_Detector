@@ -6,7 +6,8 @@ import 'exposure_status.dart';
 /// Fields align 1-to-1 with the `dosimeter_logs` Supabase table schema:
 ///   id (uuid), worker_id (text), delta_e (numeric), estimated_ppm (numeric),
 ///   status (text), lab_l (numeric), lab_a (numeric), lab_b (numeric),
-///   created_at (timestamptz), synced (local-only boolean)
+///   created_at (timestamptz), latitude / longitude (double, nullable),
+///   accuracy_m (real, nullable), synced (local-only boolean)
 class DosimeterReading extends Equatable {
   const DosimeterReading({
     required this.id,
@@ -18,6 +19,9 @@ class DosimeterReading extends Equatable {
     required this.labA,
     required this.labB,
     required this.createdAt,
+    this.latitude,
+    this.longitude,
+    this.accuracyM,
     this.synced = false,
   });
 
@@ -45,8 +49,20 @@ class DosimeterReading extends Equatable {
   /// Timestamp of the scan.
   final DateTime createdAt;
 
+  /// Where the scan was taken, or null if there was no GPS fix (location
+  /// off or denied, or a reading from before v1.1). Always set together
+  /// with [longitude].
+  final double? latitude;
+  final double? longitude;
+
+  /// Horizontal accuracy of the GPS fix in metres.
+  final double? accuracyM;
+
   /// Whether this reading has been successfully uploaded to Supabase.
   final bool synced;
+
+  /// True when the reading carries a usable position.
+  bool get hasLocation => latitude != null && longitude != null;
 
   // ── Serialization ─────────────────────────────────────────────────────────
 
@@ -60,6 +76,9 @@ class DosimeterReading extends Equatable {
         'lab_a': labA,
         'lab_b': labB,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'latitude': latitude,
+        'longitude': longitude,
+        'accuracy_m': accuracyM,
       };
 
   /// Local storage form: [toJson] plus the [synced] flag.
@@ -80,6 +99,9 @@ class DosimeterReading extends Equatable {
       labA: (json['lab_a'] as num?)?.toDouble() ?? 0.0,
       labB: (json['lab_b'] as num?)?.toDouble() ?? 0.0,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      accuracyM: (json['accuracy_m'] as num?)?.toDouble(),
       synced: true,
     );
   }
@@ -94,6 +116,9 @@ class DosimeterReading extends Equatable {
     double? labA,
     double? labB,
     DateTime? createdAt,
+    double? latitude,
+    double? longitude,
+    double? accuracyM,
     bool? synced,
   }) {
     return DosimeterReading(
@@ -106,11 +131,14 @@ class DosimeterReading extends Equatable {
       labA: labA ?? this.labA,
       labB: labB ?? this.labB,
       createdAt: createdAt ?? this.createdAt,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      accuracyM: accuracyM ?? this.accuracyM,
       synced: synced ?? this.synced,
     );
   }
 
   @override
   List<Object?> get props => [id, workerId, deltaE, estimatedPpm, status,
-      labL, labA, labB, createdAt, synced];
+      labL, labA, labB, createdAt, latitude, longitude, accuracyM, synced];
 }

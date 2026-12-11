@@ -6,17 +6,21 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../models/dosimeter_reading.dart';
 import '../../../../providers/evacuation_provider.dart';
 import '../../../../providers/readings_provider.dart';
 import '../../../../providers/worker_provider.dart';
 import '../../../../widgets/evacuation_widgets.dart';
 import '../models/worker_marker_data.dart';
 import '../providers/facility_map_provider.dart';
+import '../providers/hotspot_provider.dart';
 import '../widgets/dose_advisory_card.dart';
+import '../widgets/hotspot_layer.dart';
 import '../widgets/worker_badge_marker.dart';
 
-/// The ZONES tab: the worker's real position and latest reading, active
-/// evacuation orders, and the evacuation broadcast button.
+/// The ZONES tab: the worker's real position and latest reading, the team's
+/// located readings as exposure hotspots, active evacuation orders, and the
+/// evacuation broadcast button.
 class FacilityMapScreen extends ConsumerStatefulWidget {
   const FacilityMapScreen({
     super.key,
@@ -39,6 +43,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
   final MapController _mapController = MapController();
   MapLayerMode _layerMode = MapLayerMode.satellite;
   bool _centeredOnFix = false;
+  bool _fittedHotspots = false;
   bool _mapReady = false;
 
   static const LatLng _worldCenter = LatLng(20, 0);
@@ -60,14 +65,41 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
   void _startTracking() {
     // After the first frame: providers must not change during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(facilityMapProvider.notifier).startTracking();
+      if (!mounted) return;
+      ref.read(facilityMapProvider.notifier).startTracking();
+      ref.read(hotspotProvider.notifier).setVisible(true);
     });
   }
 
   void _stopTracking() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(facilityMapProvider.notifier).stopTracking();
+      if (!mounted) return;
+      ref.read(facilityMapProvider.notifier).stopTracking();
+      ref.read(hotspotProvider.notifier).setVisible(false);
     });
+  }
+
+  /// With no GPS fix of our own the camera would stay on the whole world,
+  /// where the team's hotspots are unreadable specks. Frame them instead,
+  /// once. A real fix takes over afterwards (see the facilityMapProvider
+  /// listener in build).
+  void _fitToHotspots(List<DosimeterReading> hotspots) {
+    if (_fittedHotspots || !_mapReady || hotspots.isEmpty) return;
+    if (ref.read(facilityMapProvider).position != null) return;
+    _fittedHotspots = true;
+    final points = [
+      for (final r in hotspots) LatLng(r.latitude!, r.longitude!),
+    ];
+    if (points.length == 1) {
+      _mapController.move(points.first, 17);
+    } else {
+      _mapController.fitCamera(CameraFit.coordinates(
+        coordinates: points,
+        // Leave room for the reading card above and the controls below.
+        padding: const EdgeInsets.fromLTRB(56, 260, 56, 180),
+        maxZoom: 17,
+      ));
+    }
   }
 
   @override
@@ -75,6 +107,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
     final mapState = ref.watch(facilityMapProvider);
     final latest = ref.watch(latestReadingProvider);
     final evac = ref.watch(evacuationProvider);
+    final hotspots = ref.watch(hotspotProvider);
     final workerId = ref.watch(workerIdProvider);
     final hasBottomNav = !Navigator.of(context).canPop();
     final bottomInset = hasBottomNav ? 96.0 : 24.0;
@@ -86,6 +119,10 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
         _centeredOnFix = true;
         _mapController.move(pos, 17);
       }
+    });
+
+    ref.listen<HotspotState>(hotspotProvider, (prev, next) {
+      _fitToHotspots(next.hotspots);
     });
 
     final position = mapState.position;
@@ -104,6 +141,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
               maxZoom: 19.5,
               onMapReady: () {
                 _mapReady = true;
+                _fitToHotspots(ref.read(hotspotProvider).hotspots);
                 final pos = ref.read(facilityMapProvider).position;
                 if (pos != null && !_centeredOnFix) {
                   _centeredOnFix = true;
@@ -142,6 +180,15 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                     ),
                   ],
                 ),
+
+              // Team exposure hotspots: where located readings were taken
+              ...buildHotspotLayers(
+                hotspots: hotspots.hotspots,
+                myWorkerId: workerId,
+                now: DateTime.now(),
+                onTap: (r) => showHotspotDetails(context,
+                    reading: r, myWorkerId: workerId),
+              ),
 
               // Where active evacuation orders were issued
               if (orderMarkers.isNotEmpty)
@@ -202,8 +249,11 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
             ),
           ),
 
-          // No position: explain why, offer a fix
-          if (position == null) _LocationNotice(status: mapState.status),
+          // No position and nothing to show: explain why, offer a fix. When
+          // there ARE hotspots the same message goes into the legend instead,
+          // so it never sits on top of them.
+          if (position == null && hotspots.hotspots.isEmpty)
+            _LocationNotice(status: mapState.status),
 
           // Map controls
           Positioned(
@@ -251,6 +301,22 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                   }),
                 ),
               ],
+            ),
+          ),
+
+          // Hotspot summary and colour key, above the EVACUATE button
+          Positioned(
+            left: 16,
+            right: 88,
+            bottom: bottomInset + 24 + 64,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: HotspotLegend(
+                state: hotspots,
+                footer: position == null && hotspots.hotspots.isNotEmpty
+                    ? _CompactLocationNotice(status: mapState.status)
+                    : null,
+              ),
             ),
           ),
 
@@ -342,6 +408,35 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
   }
 }
 
+/// What to tell the user about a missing position, and the action (if any)
+/// that can fix it.
+(String, String?, Future<void> Function()?) _locationNoticeCopy(
+    LocationStatus status, WidgetRef ref) {
+  return switch (status) {
+    LocationStatus.permissionDenied => (
+        'Location permission is off, so your position can\'t be shown or '
+            'attached to an evacuation broadcast.',
+        'OPEN SETTINGS',
+        () async {
+          await Geolocator.openAppSettings();
+        },
+      ),
+    LocationStatus.serviceDisabled => (
+        'Location services are turned off on this device.',
+        'TURN ON',
+        () async {
+          await Geolocator.openLocationSettings();
+        },
+      ),
+    LocationStatus.error => (
+        'Your position is unavailable.',
+        'RETRY',
+        () => ref.read(facilityMapProvider.notifier).startTracking(),
+      ),
+    _ => ('Waiting for a GPS fix…', null, null),
+  };
+}
+
 class _LocationNotice extends ConsumerWidget {
   const _LocationNotice({required this.status});
 
@@ -349,30 +444,7 @@ class _LocationNotice extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (String text, String? action, Future<void> Function()? onAction) =
-        switch (status) {
-      LocationStatus.permissionDenied => (
-          'Location permission is off, so your position can\'t be shown or '
-              'attached to an evacuation broadcast.',
-          'OPEN SETTINGS',
-          () async {
-            await Geolocator.openAppSettings();
-          },
-        ),
-      LocationStatus.serviceDisabled => (
-          'Location services are turned off on this device.',
-          'TURN ON',
-          () async {
-            await Geolocator.openLocationSettings();
-          },
-        ),
-      LocationStatus.error => (
-          'Your position is unavailable.',
-          'RETRY',
-          () => ref.read(facilityMapProvider.notifier).startTracking(),
-        ),
-      _ => ('Waiting for a GPS fix…', null, null),
-    };
+    final (text, action, onAction) = _locationNoticeCopy(status, ref);
 
     return Center(
       child: Container(
@@ -413,6 +485,46 @@ class _LocationNotice extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The same message as [_LocationNotice], as a compact line for the legend.
+class _CompactLocationNotice extends ConsumerWidget {
+  const _CompactLocationNotice({required this.status});
+
+  final LocationStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (text, action, onAction) = _locationNoticeCopy(status, ref);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.location_off_rounded,
+            size: 14, color: AppColors.warning),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: GoogleFonts.inter(
+                color: AppColors.textSecondary, fontSize: 10, height: 1.3),
+          ),
+        ),
+        if (action != null)
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            child: Text(action,
+                style: GoogleFonts.jetBrainsMono(
+                    color: AppColors.accent,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold)),
+          ),
+      ],
     );
   }
 }

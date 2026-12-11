@@ -68,6 +68,12 @@ abstract class LocationSource {
   Future<LocationPermission> checkPermission();
   Future<LocationPermission> requestPermission();
   Stream<Position> positions();
+
+  /// A one-off fix for tagging a scan with where it was taken. Returns null
+  /// when there is no usable fix (services off, permission refused, timeout).
+  /// Never throws, and never takes longer than a few seconds, so it can't
+  /// hold up a scan.
+  Future<Position?> currentPosition();
 }
 
 class GeolocatorLocationSource implements LocationSource {
@@ -87,6 +93,42 @@ class GeolocatorLocationSource implements LocationSource {
           distanceFilter: 5,
         ),
       );
+
+  /// A fix older than this isn't trusted as "where the scan was taken".
+  static const Duration maxFixAge = Duration(minutes: 2);
+
+  @override
+  Future<Position?> currentPosition() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+      try {
+        return await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 4),
+          ),
+        );
+      } catch (_) {
+        // No fresh fix in time: fall back to a recent cached one.
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null &&
+            DateTime.now().difference(last.timestamp) <= maxFixAge) {
+          return last;
+        }
+        return null;
+      }
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 final locationSourceProvider =

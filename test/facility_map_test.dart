@@ -21,11 +21,15 @@ class FakeLocationSource implements LocationSource {
     this.serviceEnabled = true,
     this.permission = LocationPermission.whileInUse,
     this.afterRequest,
+    this.fix,
   });
 
   bool serviceEnabled;
   LocationPermission permission;
   LocationPermission? afterRequest;
+
+  /// What [currentPosition] returns (null = no fix).
+  Position? fix;
   int requests = 0;
   final controller = StreamController<Position>.broadcast();
 
@@ -41,6 +45,8 @@ class FakeLocationSource implements LocationSource {
 
   @override
   Stream<Position> positions() => controller.stream;
+  @override
+  Future<Position?> currentPosition() async => fix;
 
   void emit(double lat, double lng, double accuracy) {
     controller.add(Position(

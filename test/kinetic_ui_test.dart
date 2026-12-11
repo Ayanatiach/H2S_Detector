@@ -39,6 +39,8 @@ class _NoLocation implements LocationSource {
       LocationPermission.denied;
   @override
   Stream<Position> positions() => const Stream.empty();
+  @override
+  Future<Position?> currentPosition() async => null;
 }
 
 void main() {

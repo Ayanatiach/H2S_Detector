@@ -9,6 +9,7 @@ import '../core/vision/delta_e_calculator.dart';
 import '../core/vision/lighting_analyzer.dart';
 import '../core/constants/exposure_thresholds.dart';
 import '../models/dosimeter_reading.dart';
+import '../features/map/providers/facility_map_provider.dart';
 import 'worker_provider.dart';
 
 /// State for the scan analysis lifecycle.
@@ -107,6 +108,10 @@ class ScanNotifier extends StateNotifier<ScanState> {
     // it as the calibration baseline.
     state = const ScanState(isAnalyzing: true);
 
+    // Ask for the position now so the GPS fix runs alongside the image
+    // analysis instead of after it. Never throws (see currentPosition).
+    final fixFuture = _ref.read(locationSourceProvider).currentPosition();
+
     try {
       // 1. Read JPEG bytes
       final Uint8List bytes = await file.readAsBytes();
@@ -131,7 +136,11 @@ class ScanNotifier extends StateNotifier<ScanState> {
       // 5. Retrieve worker ID
       final workerId = _ref.read(workerIdProvider);
 
-      // 6. Build the reading model
+      // 6. Where was this scan taken? Best effort: a missing fix just means
+      //    the reading has no map marker, it never fails the scan.
+      final fix = await fixFuture;
+
+      // 7. Build the reading model
       final reading = DosimeterReading(
         id: _uuid.v4(),
         workerId: workerId,
@@ -142,6 +151,9 @@ class ScanNotifier extends StateNotifier<ScanState> {
         labA: result.lab.a,
         labB: result.lab.b,
         createdAt: DateTime.now(),
+        latitude: fix?.latitude,
+        longitude: fix?.longitude,
+        accuracyM: fix?.accuracy,
       );
 
       if (!mounted) return;

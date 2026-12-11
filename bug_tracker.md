@@ -11,6 +11,8 @@ Full-app audit: 2026-11-30 · Open items resolved 2026-12-01 · Scope: `lib/`, `
 >
 > ✅ **Release build pass (2026-12-12), v1.0.0:** `flutter build apk --release` (Android SDK 36, AGP 9.1.1) and `flutter build ios --release --no-codesign` both build; the APK is signed with the release key; the iOS app launches in the simulator. Two Android-only bugs surfaced (BUG-028, BUG-029).
 >
+> ✅ **v1.1.0 (2026-12-12): team exposure hotspots on the map.** Readings now carry `latitude`, `longitude` and `accuracy_m` (migration [`20261212120000_reading_locations.sql`](supabase/migrations/20261212120000_reading_locations.sql), applied; nullable, so v1.0.0 clients and old rows keep working). 61 tests pass (15 new in `test/hotspot_test.dart`), `flutter analyze` is clean. Found while testing it: with no GPS fix the centred "waiting for GPS / permission off" notice sat on top of the map and the camera stayed on the whole world, which would have hidden every hotspot; fixed (the notice moves into the legend, the camera frames the hotspots). New limitations: [OPEN-20](#open-20), [OPEN-21](#open-21).
+>
 > ✅ **Migration applied** to the live project: [`supabase/migrations/20261201120000_auth_rls_and_evacuations.sql`](supabase/migrations/20261201120000_auth_rls_and_evacuations.sql) (security advisor: no issues). *Allow anonymous sign-ins* must be enabled in the dashboard or cloud sync, TEAM and EVACUATE report an error (nothing is faked).
 >
 > **Not covered:** on-device behaviour (real camera, real colour readings, permission prompts on a physical iPhone and Android phone). Use the [device checklist](#verification-checklist).
@@ -67,6 +69,8 @@ Full-app audit: 2026-11-30 · Open items resolved 2026-12-01 · Scope: `lib/`, `
 | [OPEN-17](#open-17) | Low | Performance | Full-resolution capture decoded to average a small patch | ✅ |
 | [OPEN-18](#open-18) | Medium | Backend | Any app session can broadcast or see evacuation orders | 🔶 |
 | [OPEN-19](#open-19) | Low | Data | Reinstalling the app starts a new identity | 🔶 |
+| [OPEN-20](#open-20) | Medium | Privacy | Teammates see where each worker scanned, for 12 hours | 🔶 |
+| [OPEN-21](#open-21) | Medium | Map | A hotspot is where the worker stood, not where the gas is; GPS accuracy varies | 🔶 |
 
 ---
 
@@ -413,3 +417,14 @@ Decisions taken: real evacuation broadcast via Supabase, remove all simulated da
    - Airplane mode → save → reconnect: the row appears in `dosimeter_logs` with the right time.
    - Two phones: a scan on one appears in the other's TEAM tab within a minute; EVACUATE on one shows the banner on the other; ALL CLEAR removes it.
    - Toggle light theme: the scan result screen and dialogs follow it.
+
+### OPEN-20
+**Teammates can see where each worker scanned** · Medium · 🔶
+
+- Located readings are readable by every signed-in session for 12 hours (the same window as the TEAM tab), identified by a short device label (`WRK-XXXX`), not a name. The iOS permission text and the release notes say so. Workers who deny location are simply not on the map. No per-site or per-team scoping exists yet (see OPEN-18).
+
+### OPEN-21
+**Hotspots show where the worker stood, not the gas** · Medium · 🔶
+
+- Each marker is a GPS fix at scan time. The circle radius is the fix's reported accuracy (8–50 m on screen). Indoors or among tall structures, GPS can be off by tens of metres, and a worker may carry a strip across a site before scanning it. Treat the map as "where readings were taken", never as a plume or exclusion zone.
+- The first scan on a device asks for location permission (once), because the position is captured at scan time. A scan never waits on or fails because of GPS: it uses a fresh fix within ~4 s, else a cached one under 2 minutes old, else none.

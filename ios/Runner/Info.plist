@@ -77,8 +77,8 @@
 
 	<!-- Location permissions for facility telemetry and GPS mapping -->
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>H₂S Detector shows your position on the map while the map tab is open, and attaches it to an evacuation alert if you send one.</string>
+	<string>H₂S Detector records where you take each scan so your team can see exposure hotspots on the map, shows your position while the map tab is open, and attaches it to an evacuation alert if you send one.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>H₂S Detector only uses your location while the app is open, to show your position and attach it to evacuation alerts you send.</string>
+	<string>H₂S Detector only uses your location while the app is open, to tag your scans, show your position and attach it to evacuation alerts you send.</string>
 </dict>
 </plist>

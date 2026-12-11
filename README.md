@@ -229,6 +229,7 @@ Detailed breakdown of every individual reading immediately after capture.
 ### 🗺️ Map (ZONES)
 
 - Your **real GPS position** (requested only when the tab is opened) with your latest reading
+- **Exposure hotspots** — every scan taken with a GPS fix, from the whole team, for the last 12 hours. Each shows as a circle (sized by the fix's accuracy, fading as it ages) and a ppm label coloured SAFE / ELEVATED / DANGER; tap one for who, when, ppm and coordinates. Refreshes every 30 s while the tab is open. A hotspot is where the worker *stood* when scanning, **not** a measurement of where the gas is, and indoor GPS can be off by tens of metres. Scans without a fix (location off or denied) are saved but have no marker.
 - **EVACUATE** — Broadcasts an evacuation order with your location to every device running the app (Supabase Realtime). Every tab then shows a red alarm banner, and the issuer can send "ALL CLEAR". It does **not** trigger site alarms or reach people without the app.
 
 ### 👥 Team
@@ -298,7 +299,7 @@ lib/
 │
 ├── features/
 │   ├── dashboard/                    # LOGS screen + sync status indicator
-│   ├── map/                          # ZONES tab: GPS position, evacuation
+│   ├── map/                          # ZONES tab: GPS position, team hotspots, evacuation
 │   ├── scanner/                      # Camera UI, overlay reticle, scan result
 │   ├── shell/                        # 4-tab shell + evacuation alarm banner
 │   ├── team/                         # TEAM tab (real readings, last 12 h)
@@ -428,10 +429,11 @@ H2S Detector/
 ├── ios/              # iOS platform project
 ├── web/              # Web platform assets & manifest
 ├── lib/              # Dart source code (see Architecture above)
-├── supabase/migrations/  # Auth / RLS policies, evacuation_orders table
+├── supabase/migrations/  # Auth / RLS policies, evacuation_orders table, reading locations
 ├── test/
 │   ├── app_functional_test.dart # Pipeline, offline queue, history, screens
 │   ├── facility_map_test.dart   # GPS states, evacuation orders, map card
+│   ├── hotspot_test.dart        # Scan geotagging, hotspot filtering/fade, map hotspots
 │   ├── kinetic_ui_test.dart     # Theme, TEAM roster, LOGS, shell
 │   ├── vision_engine_test.dart  # sRGB→CIELAB, ΔE, status tiers
 │   └── widget_test.dart         # App smoke test
