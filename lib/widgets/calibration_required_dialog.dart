@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/app_palette.dart';
 
 import '../core/constants/app_colors.dart';
+import '../l10n/l10n_ext.dart';
 
 /// Shows an industrial dialog prompting the worker to calibrate their dosimeter first
 /// before capturing exposure readings.
@@ -38,7 +39,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'CALIBRATION REQUIRED',
+              context.l10n.calDialogTitle,
               style: GoogleFonts.jetBrainsMono(
                 color: context.palette.textPrimary,
                 fontSize: 13,
@@ -55,7 +56,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Dosimeter strip has not been calibrated yet. To ensure accurate ΔE and H₂S ppm measurements, please calibrate with an unexposed (clean) strip first.',
+            context.l10n.calDialogBody,
             style: GoogleFonts.inter(
               color: context.palette.textSecondary,
               fontSize: 13,
@@ -82,7 +83,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Without calibration, ΔE colour shifts cannot be accurately mapped to ppm — readings may be unreliable.',
+                    context.l10n.calDialogWarning,
                     style: GoogleFonts.inter(
                       color: AppColors.warning.withValues(alpha: 0.85),
                       fontSize: 11,
@@ -100,7 +101,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
           child: Text(
-            'BACK',
+            context.l10n.back,
             style: GoogleFonts.jetBrainsMono(
               color: context.palette.textSecondary,
               fontSize: 12,
@@ -121,7 +122,7 @@ Future<bool?> showCalibrationRequiredDialog(BuildContext context) {
           onPressed: () => Navigator.of(ctx).pop(true),
           icon: const Icon(Icons.tune_rounded, size: 16),
           label: Text(
-            'CALIBRATE',
+            context.l10n.calibrate,
             style: GoogleFonts.jetBrainsMono(
               fontSize: 12,
               fontWeight: FontWeight.bold,

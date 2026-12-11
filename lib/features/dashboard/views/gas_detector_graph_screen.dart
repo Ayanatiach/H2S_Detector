@@ -15,6 +15,10 @@ import '../../../providers/theme_provider.dart';
 import '../../../providers/worker_provider.dart';
 import '../sync_status_indicator.dart';
 import '../../scanner/scanner_screen.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../../l10n/localized_labels.dart';
+import '../../profile/profile_button.dart';
+import '../../profile/profile_provider.dart';
 
 enum TimeframeFilter {
   m15('15M', Duration(minutes: 15)),
@@ -61,6 +65,7 @@ class _GasDetectorGraphScreenState
     const limitPpm = ExposureThresholds.exposureLimitPpm;
     final limitPercent = (currentPpm / limitPpm * 100).clamp(0, 999);
     final sync = ref.watch(syncProvider);
+    final l = context.l10n;
     final workerId = ref.watch(workerIdProvider);
 
     final cardBg = isDark ? KineticColors.darkCard : KineticColors.lightCard;
@@ -78,7 +83,7 @@ class _GasDetectorGraphScreenState
     final calColor =
         isCalibrated ? KineticColors.emeraldSafe : KineticColors.amber;
     final statusLabel =
-        hasReading ? _getStatusLabel(currentStatus) : 'NO READING';
+        hasReading ? currentStatus.localizedLogsLabel(l) : l.noReading;
     // Same tiers as the status label (was a separate 5 / 10 ppm scale).
     final pelColor = hasReading ? statusColor : secondaryText;
 
@@ -100,37 +105,37 @@ class _GasDetectorGraphScreenState
         0.0, (acc, r) => r.estimatedPpm > acc ? r.estimatedPpm : acc);
     final (String syncValue, String syncSubtext, Color syncColor) =
         switch (sync.status) {
-      SyncStatus.syncing => ('…', 'UPLOADING', KineticColors.cyanAlt),
+      SyncStatus.syncing => ('…', l.syncUploading, KineticColors.cyanAlt),
       SyncStatus.failed => (
           '${sync.queueLength}',
-          'QUEUED · SYNC FAILED',
+          l.syncQueuedFailed,
           KineticColors.dangerRed
         ),
       SyncStatus.offline => (
           '${sync.queueLength}',
-          'QUEUED · OFFLINE',
+          l.syncQueuedOffline,
           KineticColors.amber
         ),
       _ => sync.queueLength > 0
-          ? ('${sync.queueLength}', 'QUEUED', KineticColors.amber)
-          : ('0', 'ALL UPLOADED', KineticColors.emeraldSafe),
+          ? ('${sync.queueLength}', l.syncQueued, KineticColors.amber)
+          : ('0', l.syncAllUploaded, KineticColors.emeraldSafe),
     };
 
     final calibratedAt = baseline.calibratedAt;
     final String calibrationValue;
     final String calibrationSubtext;
     if (!isCalibrated) {
-      calibrationValue = 'NOT CAL';
-      calibrationSubtext = 'TAP TO CALIBRATE';
+      calibrationValue = l.calNotCal;
+      calibrationSubtext = l.calTapToCalibrate;
     } else if (calibratedAt == null) {
-      calibrationValue = 'OK';
-      calibrationSubtext = 'CALIBRATED';
+      calibrationValue = l.calOk;
+      calibrationSubtext = l.calibratedChip;
     } else {
       final remaining =
           BaselineState.shiftValidity - now.difference(calibratedAt);
       calibrationValue = _hhmm(calibratedAt);
       calibrationSubtext =
-          'VALID ${remaining.inHours}H ${remaining.inMinutes.remainder(60)}M';
+          l.calValid(remaining.inHours, remaining.inMinutes.remainder(60));
     }
 
     return Scaffold(
@@ -171,8 +176,8 @@ class _GasDetectorGraphScreenState
                                 size: 20,
                               ),
                               tooltip: isDark
-                                  ? 'Switch to Light Theme'
-                                  : 'Switch to Dark Theme',
+                                  ? l.themeToLight
+                                  : l.themeToDark,
                               style: IconButton.styleFrom(
                                 backgroundColor: isDark
                                     ? KineticColors.darkSurfaceContainer
@@ -180,16 +185,12 @@ class _GasDetectorGraphScreenState
                               ),
                             ),
                             const SizedBox(width: 8),
-                            CircleAvatar(
+                            ProfileButton(
                               radius: 17,
                               backgroundColor: isDark
                                   ? KineticColors.darkSurfaceHigh
                                   : KineticColors.lightSurfaceHigh,
-                              child: Icon(
-                                Icons.person_rounded,
-                                color: textCol,
-                                size: 18,
-                              ),
+                              iconColor: textCol,
                             ),
                           ],
                         ),
@@ -204,7 +205,7 @@ class _GasDetectorGraphScreenState
                       children: [
                         Expanded(
                           child: Text(
-                            'H2S GAS DETECTOR',
+                            l.logsTitle,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.barlowCondensed(
                               fontSize: 26,
@@ -239,7 +240,7 @@ class _GasDetectorGraphScreenState
                               // Was a fixed "H2S SENSOR OK"; the phone has
                               // no H₂S sensor. Calibration is the real state.
                               Text(
-                                isCalibrated ? 'CALIBRATED' : 'NOT CALIBRATED',
+                                isCalibrated ? l.calibratedChip : l.notCalibratedChip,
                                 style: GoogleFonts.barlowCondensed(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
@@ -285,7 +286,8 @@ class _GasDetectorGraphScreenState
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            workerLabel(workerId),
+                            ref.watch(workerNamesProvider).labelOf(workerId,
+                                Localizations.localeOf(context).languageCode),
                             style: GoogleFonts.jetBrainsMono(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -309,7 +311,7 @@ class _GasDetectorGraphScreenState
                               size: 12, color: secondaryText),
                           const SizedBox(width: 5),
                           Text(
-                            'COLORIMETRIC BADGE',
+                            l.colorimetricBadge,
                             style: GoogleFonts.jetBrainsMono(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
@@ -348,7 +350,7 @@ class _GasDetectorGraphScreenState
                                   size: 16, color: KineticColors.cyanAlt),
                               const SizedBox(width: 6),
                               Text(
-                                'HYDROGEN SULFIDE [H₂S]',
+                                l.hydrogenSulfide,
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -428,8 +430,9 @@ class _GasDetectorGraphScreenState
                                 ),
                                 child: Text(
                                   hasReading
-                                      ? '${limitPercent.toStringAsFixed(0)}% OF LIMIT'
-                                      : '--% OF LIMIT',
+                                      ? l.percentOfLimit(
+                                          limitPercent.toStringAsFixed(0))
+                                      : l.percentOfLimitNone,
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
@@ -439,7 +442,7 @@ class _GasDetectorGraphScreenState
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Limit: 10 ppm',
+                                l.limitLine,
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 9,
                                   color: secondaryText,
@@ -467,7 +470,7 @@ class _GasDetectorGraphScreenState
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'EXPOSURE LIMIT: 10 PPM',
+                                  l.exposureLimitBar,
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
@@ -475,7 +478,7 @@ class _GasDetectorGraphScreenState
                                   ),
                                 ),
                                 Text(
-                                  'ALERT FROM 1 PPM',
+                                  l.alertFromBar,
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
@@ -539,7 +542,7 @@ class _GasDetectorGraphScreenState
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    'CONCENTRATION TREND',
+                                    l.concentrationTrend,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.barlowCondensed(
                                       fontSize: 16,
@@ -577,7 +580,7 @@ class _GasDetectorGraphScreenState
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                     child: Text(
-                                      tf.label,
+                                      _tfLabel(l, tf),
                                       style: GoogleFonts.barlowCondensed(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
@@ -600,7 +603,7 @@ class _GasDetectorGraphScreenState
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'PAST ${_selectedTimeframe.label} TELEMETRY',
+                            l.pastTelemetry(_tfLabel(l, _selectedTimeframe)),
                             style: GoogleFonts.jetBrainsMono(
                               fontSize: 9,
                               fontWeight: FontWeight.w700,
@@ -617,7 +620,7 @@ class _GasDetectorGraphScreenState
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                '1.00 PPM ALARM LVL 1',
+                                l.alarmLevel,
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold,
@@ -658,7 +661,7 @@ class _GasDetectorGraphScreenState
                               Positioned.fill(
                                 child: Center(
                                   child: Text(
-                                    'NO SCANS IN PAST ${_selectedTimeframe.label}',
+                                    l.noScansInPast(_tfLabel(l, _selectedTimeframe)),
                                     style: GoogleFonts.jetBrainsMono(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -697,8 +700,9 @@ class _GasDetectorGraphScreenState
                                       // A camera scan is a point-in-time
                                       // reading, not a live sensor stream.
                                       hasReading
-                                          ? '${currentPpm.toStringAsFixed(2)} PPM (LATEST)'
-                                          : 'NO SCANS YET',
+                                          ? l.latestPpm(
+                                              currentPpm.toStringAsFixed(2))
+                                          : l.noScansYet,
                                       style: GoogleFonts.jetBrainsMono(
                                         fontSize: 9,
                                         fontWeight: FontWeight.bold,
@@ -762,10 +766,10 @@ class _GasDetectorGraphScreenState
                   // HUMIDITY 48 % and BATTERY 87 % tiles (the phone has
                   // none of those sensors).
                   _buildDiagnosticTile(
-                    title: 'SCANS (12H)',
+                    title: l.scans12h,
                     value: '${shiftReadings.length}',
                     unit: '',
-                    subtext: '${history.length} SAVED ON DEVICE',
+                    subtext: l.savedOnDevice(history.length),
                     subtextColor: KineticColors.cyanAlt,
                     icon: Icons.qr_code_scanner_rounded,
                     isDark: isDark,
@@ -775,16 +779,17 @@ class _GasDetectorGraphScreenState
                     secondaryText: secondaryText,
                   ),
                   _buildDiagnosticTile(
-                    title: 'PEAK (12H)',
+                    title: l.peak12h,
                     value: shiftReadings.isEmpty
                         ? '--'
                         : shiftPeak.toStringAsFixed(2),
                     unit: shiftReadings.isEmpty ? '' : 'PPM',
                     subtext: shiftReadings.isEmpty
-                        ? 'NO SCANS'
+                        ? l.noScansShort
                         : shiftPeak >= limitPpm
-                            ? 'LIMIT REACHED'
-                            : '${(shiftPeak / limitPpm * 100).toStringAsFixed(0)}% OF LIMIT',
+                            ? l.limitReached
+                            : l.percentOfLimit((shiftPeak / limitPpm * 100)
+                                .toStringAsFixed(0)),
                     subtextColor: shiftReadings.isEmpty
                         ? secondaryText
                         : _getStatusColor(
@@ -798,7 +803,7 @@ class _GasDetectorGraphScreenState
                     secondaryText: secondaryText,
                   ),
                   _buildDiagnosticTile(
-                    title: 'CLOUD SYNC',
+                    title: l.cloudSync,
                     value: syncValue,
                     unit: '',
                     subtext: syncSubtext,
@@ -811,7 +816,7 @@ class _GasDetectorGraphScreenState
                     secondaryText: secondaryText,
                   ),
                   _buildDiagnosticTile(
-                    title: 'CALIBRATION',
+                    title: l.calibrationTile,
                     // Real calibration time / remaining validity (was a fixed
                     // "99.2 % — CALIBRATED TODAY").
                     value: calibrationValue,
@@ -949,16 +954,12 @@ class _GasDetectorGraphScreenState
     }
   }
 
-  String _getStatusLabel(ExposureStatus status) {
-    switch (status) {
-      case ExposureStatus.safe:
-        return 'NORMAL / SAFE';
-      case ExposureStatus.warning:
-        return 'ELEVATED / WARN';
-      case ExposureStatus.critical:
-        return 'CRITICAL / EVAC';
-    }
-  }
+  String _tfLabel(AppLocalizations l, TimeframeFilter tf) => switch (tf) {
+        TimeframeFilter.m15 => l.tf15m,
+        TimeframeFilter.h1 => l.tf1h,
+        TimeframeFilter.h8 => l.tf8h,
+        TimeframeFilter.h24 => l.tf24h,
+      };
 }
 
 /// Plots the session's scans (ppm over time) inside the selected window.

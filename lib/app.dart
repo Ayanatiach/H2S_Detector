@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'core/constants/app_colors.dart';
-import 'core/constants/app_strings.dart';
+import 'l10n/app_localizations.dart';
+import 'providers/locale_provider.dart';
 import 'core/theme/kinetic_colors.dart';
 import 'core/theme/kinetic_theme.dart';
 import 'features/shell/main_shell.dart';
@@ -23,6 +24,7 @@ class H2sDetectorApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final locale = ref.watch(localeProvider);
     final isDark = themeMode == ThemeMode.dark;
 
     // Force system UI to match theme
@@ -36,8 +38,17 @@ class H2sDetectorApp extends ConsumerWidget {
     ));
 
     return MaterialApp(
-      title: AppStrings.appName,
+      onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
       debugShowCheckedModeBanner: false,
+      // null = follow the phone; the profile screen can override it.
+      locale: locale,
+      supportedLocales: supportedAppLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        // material_ui ships its own Material strings (including Hindi), plus
+        // the Widgets and Cupertino ones.
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       themeMode: themeMode,
       theme: KineticTheme.lightTheme,
       darkTheme: KineticTheme.darkTheme,

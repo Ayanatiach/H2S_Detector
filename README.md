@@ -256,10 +256,30 @@ Accounts for real-world variability in camera hardware and ambient colour temper
 - **Required** — Scanning is blocked until the strip is calibrated; calibration expires after 12 hours
 - **Sanity check** — A discoloured (already exposed) or badly lit strip is rejected as a baseline
 
-### 👷 Worker Identification
+### 🌐 Hindi (हिन्दी) and English
 
-- Each installation generates a **unique persistent UUID** for the worker on first launch
-- On first sync the device signs in to Supabase **anonymously**; every row is tied to that session (`user_id = auth.uid()`) by Row Level Security
+- The whole app is available in **English and Hindi**. Tap the profile picture at the top right of LOGS or TEAM → **Language** → *Phone language* / *English* / *हिन्दी*. The choice is remembered; *Phone language* follows the device.
+- Strings live in `lib/l10n/app_en.arb` and `app_hi.arb` (Flutter `gen-l10n`); `test/l10n_test.dart` fails if a key is missing in either language or a placeholder differs.
+- Evacuation orders are sent to every device, so the default message is **bilingual** (English / Hindi) whatever language the sender uses.
+- ⚠️ The Hindi text was written by an AI model and **has not been reviewed by a native speaker**. Have a Hindi-speaking safety officer check it — especially `statusDanger`, `noteCritical` and the evacuation strings — before use on site.
+
+### 👷 Worker Identification and Profiles
+
+- Each installation has a **device id** (random UUID) used to tag its readings, and signs in to Supabase **anonymously**; every row is tied to that session (`user_id = auth.uid()`) by Row Level Security.
+- **Names are set by the supervisor, never by the worker.** A supervisor adds the worker in the Supabase dashboard; the worker enters a one-time **claim code** in the app (profile picture → *Link*). From then on teammates see the supervisor's name (English, or Hindi when the app is in Hindi). The app has no write access to the `workers` table, and the claim code is not readable by the app.
+- **Profile photos:** the worker takes or picks a photo (cropped to a 256 px square). They always see it; teammates see initials until a supervisor **approves** it.
+- Re-entering the code after a reinstall or on a new phone restores the name and photo, and old readings stay attributed to the same person.
+
+#### For supervisors (Supabase dashboard → Table Editor → `workers`)
+
+| To… | Do this |
+|---|---|
+| Add a worker | Insert a row with `employee_id`, `name` and (optional) `name_hi`. A `claim_code` such as `3F9A1-0C7D2` is generated; give it to the worker privately. |
+| Approve a photo | Rows with `photo_status = pending` have a photo waiting. Preview it in Storage → `worker-photos` → *(the worker's id)* / *(photo_path)*. Set `photo_status` to `approved` to show it to the team, or `rejected` to ask for another. |
+| Take a photo down | Set `photo_status = removed`; it disappears from teammates at once. |
+| Rename a worker | Edit `name` / `name_hi`; the app picks it up the next time the TEAM tab refreshes. |
+| Move a worker to a new phone | Nothing; they enter the same claim code on the new phone (the old phone is unlinked). To invalidate a leaked code, set `claim_code` to a new value (e.g. run `select public.new_claim_code()`). |
+| Remove a worker | Set `active = false`. |
 
 ---
 

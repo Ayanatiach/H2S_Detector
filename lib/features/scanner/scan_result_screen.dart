@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_palette.dart';
 
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_strings.dart';
 import '../../core/constants/exposure_thresholds.dart';
 import '../../models/dosimeter_reading.dart';
 import '../../models/exposure_status.dart';
@@ -15,6 +14,8 @@ import '../../providers/readings_provider.dart';
 import '../../widgets/industrial_button.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/delta_e_meter.dart';
+import '../../l10n/l10n_ext.dart';
+import '../../l10n/localized_labels.dart';
 
 /// Displays the result of a dosimeter scan with LAB values, ΔE gauge,
 /// estimated ppm, and Save/Discard actions.
@@ -30,7 +31,7 @@ class ScanResultScreen extends ConsumerWidget {
       return Scaffold(
         backgroundColor: context.palette.background,
         body: Center(
-          child: Text('No result available.',
+          child: Text(context.l10n.resultNone,
               style: GoogleFonts.inter(color: context.palette.textSecondary)),
         ),
       );
@@ -87,7 +88,7 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(width: 16),
         Text(
-          AppStrings.scanResultTitle.toUpperCase(),
+          ctx.l10n.resultTitle,
           style: GoogleFonts.jetBrainsMono(
             color: context.palette.textPrimary,
             fontSize: 15,
@@ -110,7 +111,7 @@ class _StatusSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'HAZARD CLASSIFICATION',
+          context.l10n.resultHazard,
           style: GoogleFonts.jetBrainsMono(
             color: context.palette.textSecondary,
             fontSize: 10,
@@ -121,7 +122,7 @@ class _StatusSection extends StatelessWidget {
         StatusBadge(status: reading.status, large: true),
         const SizedBox(height: 8),
         Text(
-          reading.status.regulatoryNote,
+          reading.status.localizedNote(context.l10n),
           style: GoogleFonts.inter(
             color: context.palette.textSecondary,
             fontSize: 13,
@@ -155,19 +156,19 @@ class _GaugeSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _MetricTile(
-                label: 'ΔE COLOR SHIFT',
+                label: context.l10n.resultDeltaE,
                 value: reading.deltaE.toStringAsFixed(2),
                 color: reading.status.color,
               ),
               const SizedBox(height: 16),
               _MetricTile(
-                label: 'EST. EXPOSURE',
+                label: context.l10n.resultEstExposure,
                 value: '${reading.estimatedPpm.toStringAsFixed(1)} ppm',
                 color: reading.status.color,
               ),
               const SizedBox(height: 16),
               _MetricTile(
-                label: 'TIME',
+                label: context.l10n.resultTime,
                 value: _formatTime(reading.createdAt),
                 color: context.palette.textSecondary,
               ),
@@ -178,7 +179,7 @@ class _GaugeSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'OF 10 PPM LIMIT',
+                    context.l10n.resultOfLimit,
                     style: GoogleFonts.jetBrainsMono(
                       color: context.palette.textSecondary,
                       fontSize: 9,
@@ -214,7 +215,7 @@ class _GaugeSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    reading.status.regulatoryNote,
+                    reading.status.localizedNote(context.l10n),
                     style: GoogleFonts.inter(
                       color: _limitColor.withValues(alpha: 0.8),
                       fontSize: 9,
@@ -291,7 +292,7 @@ class _LabValuesCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'CIELAB SPECTRAL VALUES',
+            context.l10n.resultCielab,
             style: GoogleFonts.jetBrainsMono(
               color: context.palette.textSecondary,
               fontSize: 10,
@@ -371,7 +372,7 @@ class _RegulatoryNote extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              reading.status.regulatoryNote,
+              reading.status.localizedNote(context.l10n),
               style: GoogleFonts.inter(
                 color: reading.status.color,
                 fontSize: 13,
@@ -410,7 +411,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
     ref.read(scanProvider.notifier).clearResult();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(AppStrings.savedSuccess,
+        content: Text(context.l10n.resultSaved,
             style: GoogleFonts.inter(color: Colors.black)),
         backgroundColor: AppColors.safe,
         duration: const Duration(seconds: 2),
@@ -425,7 +426,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
     return Column(
       children: [
         IndustrialButton(
-          label: AppStrings.saveReading,
+          label: context.l10n.resultSave,
           icon: Icons.save_rounded,
           isLoading: _isSaving,
           onPressed: _isSaving ? null : _save,
@@ -448,7 +449,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
                   borderRadius: BorderRadius.circular(12)),
             ),
             child: Text(
-              AppStrings.discardReading,
+              context.l10n.resultDiscard,
               style: GoogleFonts.jetBrainsMono(
                 color: context.palette.textSecondary,
                 letterSpacing: 1.5,

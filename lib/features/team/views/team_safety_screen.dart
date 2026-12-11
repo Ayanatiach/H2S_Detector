@@ -6,6 +6,11 @@ import '../../../core/theme/kinetic_colors.dart';
 import '../../../providers/theme_provider.dart';
 import '../models/team_member.dart';
 import '../providers/team_provider.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../profile/profile_button.dart';
+import '../../../l10n/localized_labels.dart';
+import '../../profile/profile_provider.dart';
+import '../../profile/worker_avatar.dart';
 
 /// Workers who scanned during the current shift window and their latest
 /// real readings.
@@ -149,8 +154,8 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                                 size: 20,
                               ),
                               tooltip: isDark
-                                  ? 'Switch to Light Theme'
-                                  : 'Switch to Dark Theme',
+                                  ? context.l10n.themeToLight
+                                  : context.l10n.themeToDark,
                               style: IconButton.styleFrom(
                                 backgroundColor: isDark
                                     ? KineticColors.darkSurfaceContainer
@@ -158,16 +163,12 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            CircleAvatar(
+                            ProfileButton(
                               radius: 17,
                               backgroundColor: isDark
                                   ? KineticColors.darkSurfaceHigh
                                   : KineticColors.lightSurfaceHigh,
-                              child: Icon(
-                                Icons.person_rounded,
-                                color: textCol,
-                                size: 18,
-                              ),
+                              iconColor: textCol,
                             ),
                           ],
                         ),
@@ -182,7 +183,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Text(
-                          'TEAM SAFETY',
+                          context.l10n.teamTitle,
                           style: GoogleFonts.barlowCondensed(
                             fontSize: 32,
                             fontWeight: FontWeight.w900,
@@ -191,7 +192,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                           ),
                         ),
                         Text(
-                          'LAST 12 H',
+                          context.l10n.teamLast12h,
                           style: GoogleFonts.jetBrainsMono(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -210,14 +211,14 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                       child: Row(
                         children: [
                           _buildFilterPill(
-                            label: 'ALL MEMBERS (${teamState.members.length})',
+                            label: context.l10n.teamFilterAll(teamState.members.length),
                             isSelected: teamState.filter == TeamFilter.all,
                             isDark: isDark,
                             onTap: () => teamNotifier.setFilter(TeamFilter.all),
                           ),
                           const SizedBox(width: 8),
                           _buildFilterPill(
-                            label: 'WARNING (${teamState.warningCount})',
+                            label: context.l10n.teamFilterWarning(teamState.warningCount),
                             isSelected: teamState.filter == TeamFilter.warning,
                             isDark: isDark,
                             color: KineticColors.amber,
@@ -226,7 +227,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                           ),
                           const SizedBox(width: 8),
                           _buildFilterPill(
-                            label: 'SAFE (${teamState.safeCount})',
+                            label: context.l10n.teamFilterSafe(teamState.safeCount),
                             isSelected: teamState.filter == TeamFilter.safe,
                             isDark: isDark,
                             color: KineticColors.emeraldSafe,
@@ -270,7 +271,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'SCANNED THIS SHIFT',
+                                context.l10n.teamScannedThisShift,
                                 style: GoogleFonts.jetBrainsMono(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
@@ -281,8 +282,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                             ],
                           ),
                           Text(
-                            '${teamState.members.length} '
-                            '${teamState.members.length == 1 ? 'Worker' : 'Workers'}',
+                            context.l10n.teamWorkers(teamState.members.length),
                             style: GoogleFonts.barlowCondensed(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
@@ -302,7 +302,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                           // Safe Column
                           Expanded(
                             child: _buildMetricTile(
-                              title: 'Safe',
+                              title: context.l10n.teamTileSafe,
                               value: '${teamState.safeCount}',
                               valueColor: KineticColors.emeraldSafe,
                               isDark: isDark,
@@ -312,7 +312,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                           // Warning Column
                           Expanded(
                             child: _buildMetricTile(
-                              title: 'Warning',
+                              title: context.l10n.teamTileWarning,
                               value: '${teamState.warningCount}',
                               valueColor: KineticColors.amber,
                               isDark: isDark,
@@ -322,7 +322,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                           // Highest reading this shift
                           Expanded(
                             child: _buildMetricTile(
-                              title: 'Peak ppm',
+                              title: context.l10n.teamTilePeak,
                               value: teamState.members.isEmpty
                                   ? '--'
                                   : teamState.peakPpm.toStringAsFixed(1),
@@ -343,7 +343,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Text(
-                  'WORKERS — LATEST SCAN',
+                  context.l10n.teamWorkersLatest,
                   style: GoogleFonts.jetBrainsMono(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -368,8 +368,8 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                     ),
                     child: Text(
                       teamState.isCloudAvailable
-                          ? 'No scans in the last 12 hours.\nWorkers appear here once they save a reading.'
-                          : 'No scans in the last 12 hours.\nCloud sync is not configured, so only this device is shown.',
+                          ? context.l10n.teamEmptyCloud
+                          : context.l10n.teamEmptyLocal,
                       textAlign: TextAlign.center,
                       style: GoogleFonts.inter(
                         fontSize: 13,
@@ -416,12 +416,16 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
     return KineticColors.electricCyan;
   }
 
-  static String _cloudLabel(TeamState s) {
-    if (!s.isCloudAvailable) return 'THIS DEVICE ONLY';
-    if (s.error != null) return 'OFFLINE · TAP TO RETRY';
+  String _nameFor(TeamMember m) => ref.watch(workerNamesProvider).labelOf(
+      m.workerId, Localizations.localeOf(context).languageCode);
+
+  String _cloudLabel(TeamState s) {
+    final l = context.l10n;
+    if (!s.isCloudAvailable) return l.teamThisDeviceOnly;
+    if (s.error != null) return l.teamOfflineRetry;
     final t = s.lastUpdated;
-    if (t == null) return 'LOADING TEAM…';
-    return 'UPDATED ${_hhmm(t)}';
+    if (t == null) return l.teamLoading;
+    return l.teamUpdated(_hhmm(t));
   }
 
   static String _hhmm(DateTime t) =>
@@ -543,12 +547,13 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
+          WorkerAvatar(
+            workerId: member.workerId,
             radius: 20,
             backgroundColor: member.isCurrentUser
                 ? KineticColors.blazeOrange
                 : member.statusColor.withValues(alpha: 0.8),
-            child: Icon(
+            fallback: Icon(
               member.isCurrentUser ? Icons.person_rounded : Icons.badge_rounded,
               size: 18,
               color: Colors.white,
@@ -566,8 +571,8 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                     Flexible(
                       child: Text(
                         member.isCurrentUser
-                            ? '${member.label} (YOU)'
-                            : member.label,
+                            ? context.l10n.teamMemberYou(_nameFor(member))
+                            : _nameFor(member),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
@@ -579,8 +584,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '${member.scanCount} '
-                      '${member.scanCount == 1 ? 'SCAN' : 'SCANS'}',
+                      context.l10n.teamScanCount(member.scanCount),
                       style: GoogleFonts.jetBrainsMono(
                         fontSize: 9,
                         color: secondaryText,
@@ -590,7 +594,8 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Peak ${member.peakPpm.toStringAsFixed(2)} ppm this shift',
+                  context.l10n
+                      .teamPeakThisShift(member.peakPpm.toStringAsFixed(2)),
                   style: GoogleFonts.inter(
                     fontSize: 11,
                     color: secondaryText,
@@ -607,7 +612,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                     const SizedBox(width: 3),
                     Flexible(
                       child: Text(
-                        'LAST SCAN ${_hhmm(member.lastScanAt)}',
+                        context.l10n.teamLastScan(_hhmm(member.lastScanAt)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.jetBrainsMono(
@@ -649,7 +654,7 @@ class _TeamSafetyScreenState extends ConsumerState<TeamSafetyScreen> {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      member.statusLabel,
+                      member.status.localizedShortLabel(context.l10n),
                       style: GoogleFonts.barlowCondensed(
                         fontSize: 11,
                         fontWeight: FontWeight.w900,

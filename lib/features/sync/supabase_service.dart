@@ -22,6 +22,9 @@ class SupabaseService {
 
   final SupabaseClient _client;
 
+  /// For the profile feature (storage and RPCs share this session).
+  SupabaseClient get client => _client;
+
   /// How far back the team view and the evacuation feed look.
   static const Duration shiftWindow = Duration(hours: 12);
 

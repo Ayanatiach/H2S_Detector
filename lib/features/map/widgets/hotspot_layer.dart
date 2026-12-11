@@ -8,6 +8,8 @@ import '../../../../models/dosimeter_reading.dart';
 import '../../../../models/exposure_status.dart';
 import '../../../../providers/worker_provider.dart';
 import '../providers/hotspot_provider.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../../l10n/localized_labels.dart';
 
 /// Smallest and largest radius (metres) a hotspot circle is drawn with. The
 /// circle shows the GPS accuracy of the fix, within these bounds so a
@@ -86,8 +88,9 @@ class HotspotPill extends StatelessWidget {
     final color = reading.status.color;
     return Semantics(
       button: true,
-      label: '${reading.estimatedPpm.toStringAsFixed(1)} ppm, '
-          '${reading.status.label}, tap for details',
+      label: context.l10n.hotspotSemantics(
+          reading.estimatedPpm.toStringAsFixed(1),
+          reading.status.localizedLabel(context.l10n)),
       child: GestureDetector(
         onTap: onTap,
         child: Opacity(
@@ -127,11 +130,11 @@ class HotspotLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hottest = state.hottest;
+    final l = context.l10n;
     final summary = state.hotspots.isEmpty
-        ? 'NO LOCATED READINGS YET'
-        : '${state.hotspots.length} READING'
-            '${state.hotspots.length == 1 ? '' : 'S'} · 12 H'
-            ' · PEAK ${hottest!.estimatedPpm.toStringAsFixed(1)} PPM';
+        ? l.hotspotNone
+        : l.hotspotSummary(state.hotspots.length,
+            hottest!.estimatedPpm.toStringAsFixed(1));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -169,7 +172,7 @@ class HotspotLegend extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '${s.label} ${s.ppmRange}',
+                      '${s.localizedLabel(l)} ${s.ppmRange}',
                       style: GoogleFonts.inter(
                           color: AppColors.textSecondary, fontSize: 9),
                     ),
@@ -196,12 +199,12 @@ class HotspotLegend extends StatelessWidget {
 }
 
 /// "5 min ago" style age, for the details sheet.
-String hotspotAgeLabel(Duration age) {
-  if (age.inMinutes < 1) return 'just now';
-  if (age.inMinutes < 60) return '${age.inMinutes} min ago';
+String hotspotAgeLabel(AppLocalizations l, Duration age) {
+  if (age.inMinutes < 1) return l.hotspotAgeNow;
+  if (age.inMinutes < 60) return l.hotspotAgeMin(age.inMinutes);
   final h = age.inHours;
   final m = age.inMinutes % 60;
-  return m == 0 ? '$h h ago' : '$h h $m min ago';
+  return m == 0 ? l.hotspotAgeHour(h) : l.hotspotAgeHourMin(h, m);
 }
 
 /// Bottom sheet with everything known about one located reading.
@@ -209,6 +212,7 @@ Future<void> showHotspotDetails(
   BuildContext context, {
   required DosimeterReading reading,
   required String myWorkerId,
+  String? workerName,
 }) {
   final isMine = reading.workerId == myWorkerId;
   final status = reading.status;
@@ -230,7 +234,9 @@ Future<void> showHotspotDetails(
                 Icon(status.icon, color: status.color, size: 22),
                 const SizedBox(width: 8),
                 Text(
-                  isMine ? 'YOU' : workerLabel(reading.workerId),
+                  isMine
+                      ? context.l10n.youSuffix
+                      : (workerName ?? workerLabel(reading.workerId)),
                   style: GoogleFonts.jetBrainsMono(
                     color: AppColors.textPrimary,
                     fontWeight: FontWeight.bold,
@@ -239,7 +245,8 @@ Future<void> showHotspotDetails(
                 ),
                 const Spacer(),
                 Text(
-                  hotspotAgeLabel(DateTime.now().difference(reading.createdAt)),
+                  hotspotAgeLabel(
+                      context.l10n, DateTime.now().difference(reading.createdAt)),
                   style: GoogleFonts.inter(
                       color: AppColors.textSecondary, fontSize: 12),
                 ),
@@ -268,7 +275,7 @@ Future<void> showHotspotDetails(
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    status.label,
+                    status.localizedLabel(context.l10n),
                     style: GoogleFonts.jetBrainsMono(
                       color: status.color,
                       fontWeight: FontWeight.bold,
@@ -279,7 +286,7 @@ Future<void> showHotspotDetails(
               ],
             ),
             Text(
-              status.regulatoryNote,
+              status.localizedNote(context.l10n),
               style: GoogleFonts.inter(
                   color: AppColors.textSecondary, fontSize: 12),
             ),
@@ -287,13 +294,13 @@ Future<void> showHotspotDetails(
             Text(
               '${reading.latitude!.toStringAsFixed(5)}, '
               '${reading.longitude!.toStringAsFixed(5)}'
-              '${reading.accuracyM == null ? '' : '  ·  GPS ±${reading.accuracyM!.toStringAsFixed(0)} m'}',
+              '${reading.accuracyM == null ? '' : '  ·  ${context.l10n.hotspotAccuracyShort(reading.accuracyM!.toStringAsFixed(0))}'}',
               style: GoogleFonts.jetBrainsMono(
                   color: AppColors.textSecondary, fontSize: 11),
             ),
             const SizedBox(height: 6),
             Text(
-              'Where the scan was taken, not a map of the gas itself.',
+              context.l10n.hotspotCaveat,
               style: GoogleFonts.inter(
                   color: AppColors.textDisabled, fontSize: 11),
             ),

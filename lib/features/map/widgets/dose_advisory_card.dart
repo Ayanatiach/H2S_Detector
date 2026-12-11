@@ -5,6 +5,8 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/theme/kinetic_colors.dart';
 import '../../../../models/dosimeter_reading.dart';
 import '../../../../models/exposure_status.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../../l10n/localized_labels.dart';
 
 /// Top-anchored card on the map: the worker's latest real reading and the
 /// real GPS state.
@@ -64,7 +66,7 @@ class DoseAdvisoryCard extends StatelessWidget {
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 icon: const Icon(Icons.arrow_back_ios_new_rounded,
                     color: Colors.white, size: 18),
-                tooltip: 'Back to LOGS',
+                tooltip: context.l10n.doseBackToLogs,
                 onPressed: onBack,
               ),
               Text(
@@ -77,7 +79,7 @@ class DoseAdvisoryCard extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  'MY EXPOSURE',
+                  context.l10n.doseMyExposure,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.jetBrainsMono(
                     color: AppColors.textPrimary,
@@ -149,8 +151,8 @@ class DoseAdvisoryCard extends StatelessWidget {
               const Spacer(),
               Text(
                 reading == null
-                    ? 'NO SCAN YET'
-                    : 'LAST SCAN ${_hhmm(reading.createdAt)}',
+                    ? context.l10n.doseNoScanYet
+                    : context.l10n.doseLastScan(_hhmm(reading.createdAt)),
                 style: GoogleFonts.inter(
                   color: AppColors.textSecondary,
                   fontSize: 10,
@@ -175,8 +177,8 @@ class DoseAdvisoryCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    status?.regulatoryNote ??
-                        'Scan your badge to record an exposure reading',
+                    status?.localizedNote(context.l10n) ??
+                        context.l10n.doseScanPrompt,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.jetBrainsMono(

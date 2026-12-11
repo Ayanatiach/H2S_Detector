@@ -1,0 +1,440 @@
+{
+  "@@locale": "en",
+  "appName": "H₂S Detector",
+  "retry": "RETRY",
+  "cancel": "CANCEL",
+  "back": "BACK",
+  "openSettings": "OPEN SETTINGS",
+  "turnOn": "TURN ON",
+  "grantPermission": "GRANT PERMISSION",
+  "calibrate": "CALIBRATE",
+  "broadcast": "BROADCAST",
+  "allClear": "ALL CLEAR",
+  "save": "SAVE",
+  "close": "CLOSE",
+  "navZones": "ZONES",
+  "navTeam": "TEAM",
+  "navLogs": "LOGS",
+  "navScan": "SCAN",
+  "statusSafe": "SAFE",
+  "statusElevated": "ELEVATED",
+  "statusDanger": "DANGER",
+  "statusWarnShort": "WARN",
+  "noteSafe": "Below 1 ppm — within exposure limits",
+  "noteWarning": "Approaching the 10 ppm limit — monitor closely",
+  "noteCritical": "10 ppm limit REACHED — leave the area & report",
+  "logsStatusNormal": "NORMAL / SAFE",
+  "logsStatusElevated": "ELEVATED / WARN",
+  "logsStatusCritical": "CRITICAL / EVAC",
+  "noReading": "NO READING",
+  "profileTitle": "PROFILE",
+  "profileTooltip": "Profile",
+  "languageTitle": "LANGUAGE",
+  "languageSystem": "Phone language",
+  "languageEnglish": "English",
+  "languageHindi": "हिन्दी (Hindi)",
+  "youSuffix": "YOU",
+  "changePhoto": "CHANGE PHOTO",
+  "takePhoto": "Take a photo",
+  "chooseFromGallery": "Choose from gallery",
+  "photoPending": "Photo waiting for your supervisor's approval. Your team sees your initials until it is approved.",
+  "photoApproved": "Photo approved — your team can see it.",
+  "photoRejected": "Your supervisor did not approve this photo. Choose a different one.",
+  "photoUploading": "Uploading photo…",
+  "photoUploaded": "Photo sent for approval.",
+  "photoFailed": "Couldn't upload the photo. Check your internet and try again.",
+  "photoNeedsLink": "Link your worker profile first to add a photo.",
+  "nameLockedNote": "Your name is set by your supervisor and can't be changed here.",
+  "employeeId": "EMPLOYEE ID",
+  "notLinkedTitle": "NOT LINKED TO A WORKER YET",
+  "notLinkedBody": "Ask your supervisor for your claim code and enter it below. Your name will then show to your team.",
+  "claimCodeLabel": "CLAIM CODE",
+  "linkAction": "LINK",
+  "linking": "Linking…",
+  "claimInvalid": "That code wasn't recognised. Check it with your supervisor.",
+  "claimTooMany": "Too many attempts. Try again in a few minutes.",
+  "claimNoNetwork": "No internet connection. Linking needs the internet.",
+  "claimFailed": "Couldn't link right now. Try again.",
+  "claimSuccess": "Linked as {name}",
+  "@claimSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profileOfflineNote": "Offline — showing your last saved profile.",
+  "workerFallback": "Worker",
+  "evacDefaultMessage": "H₂S hazard — evacuate now. Go upwind to your muster point. / H₂S खतरा — तुरंत बाहर निकलें। हवा के विपरीत दिशा में अपने मस्टर पॉइंट पर जाएँ।",
+  "evacConfirmTitle": "BROADCAST EVACUATION?",
+  "evacConfirmBody": "Every worker running this app with a network connection will get an evacuation alarm with your location.\n\nIt does NOT sound site alarms and does NOT reach people without the app. Follow your site emergency procedure as well.",
+  "evacBroadcastOk": "Evacuation order broadcast to all connected workers.",
+  "evacBannerTitle": "EVACUATION ORDER",
+  "evacBannerTitleCount": "EVACUATION ORDER ({n} ACTIVE)",
+  "@evacBannerTitleCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "evacAllClearButton": "ALL\nCLEAR",
+  "evacIssuedByYou": "ISSUED BY YOU AT {time}",
+  "@evacIssuedByYou": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "evacIssuedBy": "ISSUED BY {who} AT {time}",
+  "@evacIssuedBy": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "evacSendAllClearTitle": "SEND ALL CLEAR?",
+  "evacSendAllClearBody": "Only do this once the area has been confirmed safe.",
+  "msgLowLight": "⚠ LOW LIGHT — Improve lighting for accurate reading",
+  "msgAnalysisFailed": "Color analysis failed. Ensure the dosimeter strip is well-lit.",
+  "msgBaselineRejected": "This strip doesn't look unexposed. Calibrate with a fresh, clean strip in good light.",
+  "msgCameraPermissionDenied": "Camera permission denied.\nGrant access in Settings to scan dosimeters.",
+  "msgCameraPermanentlyDenied": "Camera access permanently denied. Enable it in Settings > H₂S Detector.",
+  "msgCameraPermissionRequired": "Camera permission is required to scan dosimeter strips.",
+  "msgCameraDeniedInSettings": "Camera permission denied. Grant access in device Settings.",
+  "msgNoCameraHardware": "No camera hardware found on this device.",
+  "msgCameraError": "Camera error. Try again.",
+  "msgStorageUnavailable": "Local storage unavailable — reading not queued",
+  "msgSyncNotConfigured": "Cloud sync is not set up — readings are stored on this phone.",
+  "msgOfflineOwnOnly": "Offline — showing your readings only",
+  "msgTeamLoadFailed": "Could not load team readings",
+  "msgEvacCloudNotConfigured": "Cloud connection not configured — the order was NOT sent.",
+  "msgEvacNoNetwork": "No network connection — the order was NOT sent. Use your radio or site alarm.",
+  "msgEvacBroadcastFailed": "Broadcast failed — the order was NOT sent.",
+  "msgCloudNotConfigured": "Cloud connection not configured.",
+  "msgEvacClearFailed": "Could not clear the order.",
+  "msgEvacFeedUnavailable": "Evacuation feed unavailable.",
+  "logsTitle": "H2S GAS DETECTOR",
+  "themeToLight": "Switch to Light Theme",
+  "themeToDark": "Switch to Dark Theme",
+  "calibratedChip": "CALIBRATED",
+  "notCalibratedChip": "NOT CALIBRATED",
+  "colorimetricBadge": "COLORIMETRIC BADGE",
+  "hydrogenSulfide": "HYDROGEN SULFIDE [H₂S]",
+  "percentOfLimit": "{pct}% OF LIMIT",
+  "@percentOfLimit": {
+    "placeholders": {
+      "pct": {
+        "type": "String"
+      }
+    }
+  },
+  "percentOfLimitNone": "--% OF LIMIT",
+  "limitLine": "Limit: 10 ppm",
+  "exposureLimitBar": "EXPOSURE LIMIT: 10 PPM",
+  "alertFromBar": "ALERT FROM 1 PPM",
+  "concentrationTrend": "CONCENTRATION TREND",
+  "pastTelemetry": "PAST {tf} TELEMETRY",
+  "@pastTelemetry": {
+    "placeholders": {
+      "tf": {
+        "type": "String"
+      }
+    }
+  },
+  "alarmLevel": "1.00 PPM ALARM LVL 1",
+  "noScansInPast": "NO SCANS IN PAST {tf}",
+  "@noScansInPast": {
+    "placeholders": {
+      "tf": {
+        "type": "String"
+      }
+    }
+  },
+  "latestPpm": "{value} PPM (LATEST)",
+  "@latestPpm": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "noScansYet": "NO SCANS YET",
+  "scans12h": "SCANS (12H)",
+  "savedOnDevice": "{count} SAVED ON DEVICE",
+  "@savedOnDevice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peak12h": "PEAK (12H)",
+  "noScansShort": "NO SCANS",
+  "limitReached": "LIMIT REACHED",
+  "cloudSync": "CLOUD SYNC",
+  "calibrationTile": "CALIBRATION",
+  "syncUploading": "UPLOADING",
+  "syncQueuedFailed": "QUEUED · SYNC FAILED",
+  "syncQueuedOffline": "QUEUED · OFFLINE",
+  "syncQueued": "QUEUED",
+  "syncAllUploaded": "ALL UPLOADED",
+  "calNotCal": "NOT CAL",
+  "calTapToCalibrate": "TAP TO CALIBRATE",
+  "calOk": "OK",
+  "calValid": "VALID {h}H {m}M",
+  "@calValid": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "tf15m": "15M",
+  "tf1h": "1H",
+  "tf8h": "8H",
+  "tf24h": "24H",
+  "syncSynced": "Synced",
+  "syncSyncing": "Syncing…",
+  "syncOffline": "Offline",
+  "syncOfflineQueued": "Offline ({count} queued)",
+  "@syncOfflineQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncFailedShort": "Sync failed. Reading stored locally.",
+  "scannerCalibrationComplete": "Calibration complete  •  L*={l}  a*={a}  b*={b}",
+  "@scannerCalibrationComplete": {
+    "placeholders": {
+      "l": {
+        "type": "String"
+      },
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "scannerInitializing": "INITIALIZING CAMERA…",
+  "scannerCalibrationBanner": "CALIBRATION MODE — Center an UNEXPOSED strip directly on the CALIBRATE POINT",
+  "scannerChipCalibrateFirst": "CALIBRATE FIRST",
+  "scannerChipCalibrationMode": "CALIBRATION MODE",
+  "scannerChipOpticalLink": "OPTICAL LINK ACTIVE",
+  "scannerCaptureCalibration": "CAPTURE CALIBRATION ZERO",
+  "scannerCapture": "CAPTURE & ANALYZE",
+  "scannerProcessing": "PROCESSING SAMPLE…",
+  "scannerCameraAccessRequired": "CAMERA ACCESS REQUIRED",
+  "scannerCameraPermissionBody": "Camera permission is needed to photograph\nthe dosimeter strip for H₂S analysis.",
+  "overlayCalibrationTarget": "CALIBRATION TARGET POINT",
+  "overlayCalibratePoint": "CALIBRATE POINT",
+  "overlayAlign": "ALIGN DOSIMETER STRIP WITHIN FRAME",
+  "overlayKeepLit": "Keep strip illuminated & level",
+  "resultNone": "No result available.",
+  "resultTitle": "SCAN RESULT",
+  "resultHazard": "HAZARD CLASSIFICATION",
+  "resultDeltaE": "ΔE COLOR SHIFT",
+  "resultEstExposure": "EST. EXPOSURE",
+  "resultTime": "TIME",
+  "resultOfLimit": "OF 10 PPM LIMIT",
+  "resultCielab": "CIELAB SPECTRAL VALUES",
+  "resultSave": "SAVE READING",
+  "resultDiscard": "DISCARD",
+  "resultSaved": "Reading saved & queued for sync",
+  "calDialogTitle": "CALIBRATION REQUIRED",
+  "calDialogBody": "Dosimeter strip has not been calibrated yet. To ensure accurate ΔE and H₂S ppm measurements, please calibrate with an unexposed (clean) strip first.",
+  "calDialogWarning": "Without calibration, ΔE colour shifts cannot be accurately mapped to ppm — readings may be unreliable.",
+  "teamTitle": "TEAM SAFETY",
+  "teamLast12h": "LAST 12 H",
+  "teamFilterAll": "ALL MEMBERS ({n})",
+  "@teamFilterAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "teamFilterWarning": "WARNING ({n})",
+  "@teamFilterWarning": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "teamFilterSafe": "SAFE ({n})",
+  "@teamFilterSafe": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "teamScannedThisShift": "SCANNED THIS SHIFT",
+  "teamWorkers": "{count, plural, =1{1 Worker} other{{count} Workers}}",
+  "@teamWorkers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "teamTileSafe": "Safe",
+  "teamTileWarning": "Warning",
+  "teamTilePeak": "Peak ppm",
+  "teamWorkersLatest": "WORKERS — LATEST SCAN",
+  "teamEmptyCloud": "No scans in the last 12 hours.\nWorkers appear here once they save a reading.",
+  "teamEmptyLocal": "No scans in the last 12 hours.\nCloud sync is not configured, so only this device is shown.",
+  "teamThisDeviceOnly": "THIS DEVICE ONLY",
+  "teamOfflineRetry": "OFFLINE · TAP TO RETRY",
+  "teamLoading": "LOADING TEAM…",
+  "teamUpdated": "UPDATED {time}",
+  "@teamUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "teamMemberYou": "{name} (YOU)",
+  "@teamMemberYou": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "teamScanCount": "{count, plural, =1{1 SCAN} other{{count} SCANS}}",
+  "@teamScanCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "teamPeakThisShift": "Peak {ppm} ppm this shift",
+  "@teamPeakThisShift": {
+    "placeholders": {
+      "ppm": {
+        "type": "String"
+      }
+    }
+  },
+  "teamLastScan": "LAST SCAN {time}",
+  "@teamLastScan": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mapEvacIssuedHere": "Evacuation order issued here",
+  "mapRecenter": "Recenter on my position",
+  "mapZoomIn": "Zoom in",
+  "mapZoomOut": "Zoom out",
+  "mapToDark": "Satellite view (tap for dark map)",
+  "mapToSatellite": "Dark map (tap for satellite)",
+  "mapEvacuateButton": "EVACUATE",
+  "locPermissionOffNotice": "Location permission is off, so your position can't be shown or attached to an evacuation broadcast.",
+  "locServicesOffNotice": "Location services are turned off on this device.",
+  "locUnavailableNotice": "Your position is unavailable.",
+  "locWaitingNotice": "Waiting for a GPS fix…",
+  "locStatusIdle": "LOCATION OFF",
+  "locStatusSearching": "ACQUIRING GPS…",
+  "locStatusLive": "GPS LIVE",
+  "locStatusServiceOff": "LOCATION SERVICES OFF",
+  "locStatusDenied": "LOCATION PERMISSION DENIED",
+  "locStatusError": "LOCATION UNAVAILABLE",
+  "locAccuracy": "GPS ±{m} m",
+  "@locAccuracy": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "hotspotNone": "NO LOCATED READINGS YET",
+  "hotspotSummary": "{count, plural, =1{1 READING} other{{count} READINGS}} · 12 H · PEAK {ppm} PPM",
+  "@hotspotSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "ppm": {
+        "type": "String"
+      }
+    }
+  },
+  "hotspotSemantics": "{ppm} ppm, {status}, tap for details",
+  "@hotspotSemantics": {
+    "placeholders": {
+      "ppm": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "hotspotAgeNow": "just now",
+  "hotspotAgeMin": "{m} min ago",
+  "@hotspotAgeMin": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "hotspotAgeHour": "{h} h ago",
+  "@hotspotAgeHour": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      }
+    }
+  },
+  "hotspotAgeHourMin": "{h} h {m} min ago",
+  "@hotspotAgeHourMin": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "hotspotCaveat": "Where the scan was taken, not a map of the gas itself.",
+  "hotspotAccuracyShort": "GPS ±{m} m",
+  "@hotspotAccuracyShort": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "doseBackToLogs": "Back to LOGS",
+  "doseMyExposure": "MY EXPOSURE",
+  "doseNoScanYet": "NO SCAN YET",
+  "doseLastScan": "LAST SCAN {time}",
+  "@doseLastScan": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "doseScanPrompt": "Scan your badge to record an exposure reading"
+}

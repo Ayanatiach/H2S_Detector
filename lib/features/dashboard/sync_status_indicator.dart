@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_strings.dart';
 import '../../providers/sync_provider.dart';
+import '../../l10n/l10n_ext.dart';
 
 /// Compact sync status indicator chip shown in the dashboard action bar.
 class SyncStatusIndicator extends ConsumerWidget {
@@ -14,40 +14,41 @@ class SyncStatusIndicator extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final syncState = ref.watch(syncProvider);
     final isOnline = ref.watch(isOnlineProvider);
+    final l = context.l10n;
 
     final (color, icon, label) = switch (syncState.status) {
       SyncStatus.syncing => (
           AppColors.accent,
           Icons.sync_rounded,
-          AppStrings.syncStatusSyncing
+          l.syncSyncing
         ),
       SyncStatus.success => (
           AppColors.safe,
           Icons.cloud_done_rounded,
-          AppStrings.syncStatusOnline
+          l.syncSynced
         ),
       SyncStatus.failed => (
           AppColors.critical,
           Icons.cloud_off_rounded,
-          AppStrings.errorSyncFailed
+          l.syncFailedShort
         ),
       SyncStatus.offline => (
           AppColors.warning,
           Icons.wifi_off_rounded,
           syncState.queueLength > 0
-              ? 'Offline (${syncState.queueLength} queued)'
-              : AppStrings.syncStatusOffline
+              ? l.syncOfflineQueued(syncState.queueLength)
+              : l.syncOffline
         ),
       _ => isOnline
           ? (
               AppColors.safe,
               Icons.cloud_done_rounded,
-              AppStrings.syncStatusOnline
+              l.syncSynced
             )
           : (
               AppColors.warning,
               Icons.wifi_off_rounded,
-              AppStrings.syncStatusOffline
+              l.syncOffline
             ),
     };
 

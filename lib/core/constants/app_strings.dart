@@ -63,6 +63,10 @@ abstract final class AppStrings {
 
   // ── SharedPreferences keys ────────────────────────────────────────────────
   static const String prefWorkerId = 'worker_id';
+  static const String prefLocale = 'app_locale';
+  static const String prefProfile = 'worker_profile';
+  static const String prefProfilePhoto = 'worker_profile_photo_b64';
+  static const String prefDirectory = 'worker_directory';
   static const String prefOfflineQueue = 'offline_queue';
   static const String prefReadingHistory = 'reading_history';
   static const String prefBaselineL = 'baseline_l';

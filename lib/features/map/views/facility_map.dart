@@ -17,6 +17,9 @@ import '../providers/hotspot_provider.dart';
 import '../widgets/dose_advisory_card.dart';
 import '../widgets/hotspot_layer.dart';
 import '../widgets/worker_badge_marker.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../../l10n/localized_labels.dart';
+import '../../profile/profile_provider.dart';
 
 /// The ZONES tab: the worker's real position and latest reading, the team's
 /// located readings as exposure hotspots, active evacuation orders, and the
@@ -187,7 +190,11 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                 myWorkerId: workerId,
                 now: DateTime.now(),
                 onTap: (r) => showHotspotDetails(context,
-                    reading: r, myWorkerId: workerId),
+                    reading: r,
+                    myWorkerId: workerId,
+                    workerName: ref.read(workerNamesProvider).nameOf(
+                        r.workerId,
+                        Localizations.localeOf(context).languageCode)),
               ),
 
               // Where active evacuation orders were issued
@@ -199,9 +206,9 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                         point: LatLng(o.latitude!, o.longitude!),
                         width: 40,
                         height: 40,
-                        child: const Tooltip(
-                          message: 'Evacuation order issued here',
-                          child: Icon(Icons.emergency_rounded,
+                        child: Tooltip(
+                          message: context.l10n.mapEvacIssuedHere,
+                          child: const Icon(Icons.emergency_rounded,
                               color: AppColors.critical, size: 34),
                         ),
                       ),
@@ -218,7 +225,8 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                       height: 74,
                       child: WorkerBadgeMarker(
                         data: WorkerMarkerData(
-                          badgeId: workerLabel(workerId),
+                          badgeId: ref.watch(workerNamesProvider).labelOf(workerId,
+                              Localizations.localeOf(context).languageCode),
                           position: position,
                           estimatedPpm: latest?.estimatedPpm,
                           status: latest?.status,
@@ -236,7 +244,11 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
               alignment: Alignment.topCenter,
               child: DoseAdvisoryCard(
                 latestReading: latest,
-                gpsLabel: mapState.statusLabel,
+                gpsLabel: mapState.status == LocationStatus.live &&
+                        mapState.accuracyMeters != null
+                    ? context.l10n.locAccuracy(
+                        mapState.accuracyMeters!.toStringAsFixed(0))
+                    : mapState.status.localizedLabel(context.l10n),
                 isGpsLive: mapState.status == LocationStatus.live,
                 onBack: () {
                   if (widget.onNavigateToLogs != null) {
@@ -264,7 +276,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
               children: [
                 _buildMapControl(
                   icon: Icons.my_location_rounded,
-                  tooltip: 'Recenter on my position',
+                  tooltip: context.l10n.mapRecenter,
                   onTap: position == null
                       ? null
                       : () => _mapController.move(position, 17.2),
@@ -272,7 +284,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                 const SizedBox(height: 10),
                 _buildMapControl(
                   icon: Icons.zoom_in_rounded,
-                  tooltip: 'Zoom in',
+                  tooltip: context.l10n.mapZoomIn,
                   onTap: () => _mapController.move(
                       _mapController.camera.center,
                       _mapController.camera.zoom + 1),
@@ -280,7 +292,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                 const SizedBox(height: 6),
                 _buildMapControl(
                   icon: Icons.zoom_out_rounded,
-                  tooltip: 'Zoom out',
+                  tooltip: context.l10n.mapZoomOut,
                   onTap: () => _mapController.move(
                       _mapController.camera.center,
                       _mapController.camera.zoom - 1),
@@ -291,8 +303,8 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                       ? Icons.satellite_alt_rounded
                       : Icons.map_rounded,
                   tooltip: _layerMode == MapLayerMode.satellite
-                      ? 'Satellite view (tap for dark map)'
-                      : 'Dark map (tap for satellite)',
+                      ? context.l10n.mapToDark
+                      : context.l10n.mapToSatellite,
                   isActive: _layerMode == MapLayerMode.satellite,
                   onTap: () => setState(() {
                     _layerMode = _layerMode == MapLayerMode.satellite
@@ -340,7 +352,7 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
                     )
                   : const Icon(Icons.campaign_rounded),
               label: Text(
-                'EVACUATE',
+                context.l10n.mapEvacuateButton,
                 style: GoogleFonts.jetBrainsMono(
                     fontWeight: FontWeight.bold, letterSpacing: 1),
               ),
@@ -411,29 +423,28 @@ class _FacilityMapScreenState extends ConsumerState<FacilityMapScreen> {
 /// What to tell the user about a missing position, and the action (if any)
 /// that can fix it.
 (String, String?, Future<void> Function()?) _locationNoticeCopy(
-    LocationStatus status, WidgetRef ref) {
+    LocationStatus status, WidgetRef ref, AppLocalizations l) {
   return switch (status) {
     LocationStatus.permissionDenied => (
-        'Location permission is off, so your position can\'t be shown or '
-            'attached to an evacuation broadcast.',
-        'OPEN SETTINGS',
+        l.locPermissionOffNotice,
+        l.openSettings,
         () async {
           await Geolocator.openAppSettings();
         },
       ),
     LocationStatus.serviceDisabled => (
-        'Location services are turned off on this device.',
-        'TURN ON',
+        l.locServicesOffNotice,
+        l.turnOn,
         () async {
           await Geolocator.openLocationSettings();
         },
       ),
     LocationStatus.error => (
-        'Your position is unavailable.',
-        'RETRY',
+        l.locUnavailableNotice,
+        l.retry,
         () => ref.read(facilityMapProvider.notifier).startTracking(),
       ),
-    _ => ('Waiting for a GPS fix…', null, null),
+    _ => (l.locWaitingNotice, null, null),
   };
 }
 
@@ -444,7 +455,7 @@ class _LocationNotice extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (text, action, onAction) = _locationNoticeCopy(status, ref);
+    final (text, action, onAction) = _locationNoticeCopy(status, ref, context.l10n);
 
     return Center(
       child: Container(
@@ -497,7 +508,7 @@ class _CompactLocationNotice extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (text, action, onAction) = _locationNoticeCopy(status, ref);
+    final (text, action, onAction) = _locationNoticeCopy(status, ref, context.l10n);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -68,9 +68,11 @@ Full-app audit: 2026-11-30 · Open items resolved 2026-12-01 · Scope: `lib/`, `
 | [OPEN-16](#open-16) | Low | Docs | README described an uncalibrated fallback the app blocks | ✅ |
 | [OPEN-17](#open-17) | Low | Performance | Full-resolution capture decoded to average a small patch | ✅ |
 | [OPEN-18](#open-18) | Medium | Backend | Any app session can broadcast or see evacuation orders | 🔶 |
-| [OPEN-19](#open-19) | Low | Data | Reinstalling the app starts a new identity | 🔶 |
+| [OPEN-19](#open-19) | Low | Data | Reinstalling the app starts a new identity (fixed for workers who link a profile) | ✅/🔶 |
 | [OPEN-20](#open-20) | Medium | Privacy | Teammates see where each worker scanned, for 12 hours | 🔶 |
 | [OPEN-21](#open-21) | Medium | Map | A hotspot is where the worker stood, not where the gas is; GPS accuracy varies | 🔶 |
+| [OPEN-22](#open-22) | Medium | i18n | Hindi translations are unreviewed by a native speaker | 🔶 |
+| [OPEN-23](#open-23) | Medium | Backend | Profile limits: leaked claim codes, dashboard-only photo review, no site scoping | 🔶 |
 
 ---
 
@@ -396,10 +398,11 @@ Decisions taken: real evacuation broadcast via Supabase, remove all simulated da
 - **Decide:** site membership (e.g. a site code or invite) and/or a supervisor role for broadcasting. Enable CAPTCHA on anonymous sign-ins and consider rate-limiting inserts.
 
 ### OPEN-19
-**Reinstalling the app starts a new identity** · Low · 🔶
+**Reinstalling the app starts a new identity** · Low · ✅ for linked workers, 🔶 otherwise
 
 - The worker id and the anonymous session live on the device. After a reinstall, earlier cloud readings belong to the old session and are not restored to LOGS.
-- **Decide:** link anonymous accounts to a real login (email / SSO) if history must follow the worker.
+- **v1.2.0:** a worker who has linked a profile (claim code) re-enters the code after a reinstall; their name and photo return and their old readings stay attributed to them in TEAM, the map and evacuation banners (each device id is registered to the worker). LOGS on the new install still starts empty, because readings are only readable by the session that wrote them.
+- **Decide:** link anonymous accounts to a real login (email / SSO) if LOGS history must follow the worker.
 
 ---
 
@@ -428,3 +431,18 @@ Decisions taken: real evacuation broadcast via Supabase, remove all simulated da
 
 - Each marker is a GPS fix at scan time. The circle radius is the fix's reported accuracy (8–50 m on screen). Indoors or among tall structures, GPS can be off by tens of metres, and a worker may carry a strip across a site before scanning it. Treat the map as "where readings were taken", never as a plume or exclusion zone.
 - The first scan on a device asks for location permission (once), because the position is captured at scan time. A scan never waits on or fails because of GPS: it uses a fresh fix within ~4 s, else a cached one under 2 minutes old, else none.
+
+### OPEN-22
+**Hindi translations are unreviewed** · Medium · 🔶
+
+- All Hindi strings (`lib/l10n/app_hi.arb`, 213 keys) were written by an AI model. Terminology for the safety-critical text (DANGER → खतरा, SAFE → सुरक्षित, the 10 ppm note, the evacuation order and its default bilingual message) should be confirmed by a native speaker who knows mining safety vocabulary. Mixed-script text (English units and device codes inside Hindi sentences) and Devanagari in the monospace headings, which use wider letter spacing than is ideal, were only checked on an iOS simulator.
+- **Decide:** have a Hindi-speaking safety officer review `app_hi.arb`; consider shipping a Devanagari font so appearance doesn't depend on the phone.
+
+### OPEN-23
+**Profile security limits** · Medium · 🔶
+
+- Claim codes are 10 hex digits (~10¹²) with a per-device and a global attempt limit, but anyone who learns a code can claim that identity (the previous phone is then unlinked). Rotate a leaked code in the dashboard.
+- Names can't be edited in the app, and a device can't file readings or evacuation orders under an id that another phone has claimed. A device that has not linked any profile can still use any unclaimed id, as before (OPEN-18).
+- The global attempt limit means a determined attacker could temporarily block everyone's claiming (anonymous sign-ins are free).
+- Photos: the supervisor reviews them in the dashboard; there is no in-app review screen. Photos are not cached on disk for offline viewing by teammates (they reload when online). A worker can't delete their own photo; a supervisor sets `photo_status = removed`.
+- Photos and names are visible to every signed-in session (all workers on this backend), not scoped per site.

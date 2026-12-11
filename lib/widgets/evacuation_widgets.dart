@@ -8,10 +8,14 @@ import '../core/constants/app_colors.dart';
 import '../features/map/providers/facility_map_provider.dart';
 import '../models/evacuation_order.dart';
 import '../providers/evacuation_provider.dart';
-import '../providers/worker_provider.dart';
+import '../l10n/l10n_ext.dart';
+import '../l10n/localize_message.dart';
+import '../features/profile/profile_provider.dart';
 
+/// Sent to every device, whatever language it uses, so it is bilingual.
 const String defaultEvacuationMessage =
-    'H₂S hazard — evacuate now. Go upwind to your muster point.';
+    'H₂S hazard — evacuate now. Go upwind to your muster point. / '
+    'H₂S खतरा — तुरंत बाहर निकलें। हवा के विपरीत दिशा में अपने मस्टर पॉइंट पर जाएँ।';
 
 /// Confirms and sends an evacuation broadcast. Shows the result in a
 /// snackbar; failures say plainly that the order was NOT sent.
@@ -32,7 +36,7 @@ Future<void> confirmAndBroadcastEvacuation(
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'BROADCAST EVACUATION?',
+              context.l10n.evacConfirmTitle,
               style: GoogleFonts.jetBrainsMono(
                 color: context.palette.textPrimary,
                 fontSize: 14,
@@ -43,10 +47,7 @@ Future<void> confirmAndBroadcastEvacuation(
         ],
       ),
       content: Text(
-        'Every worker running this app with a network connection will get an '
-        'evacuation alarm with your location.\n\n'
-        'It does NOT sound site alarms and does NOT reach people without the '
-        'app. Follow your site emergency procedure as well.',
+        context.l10n.evacConfirmBody,
         style: GoogleFonts.inter(
           color: context.palette.textSecondary,
           fontSize: 13,
@@ -57,7 +58,7 @@ Future<void> confirmAndBroadcastEvacuation(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text('CANCEL',
+          child: Text(context.l10n.cancel,
               style: GoogleFonts.jetBrainsMono(color: context.palette.textSecondary)),
         ),
         ElevatedButton(
@@ -69,7 +70,7 @@ Future<void> confirmAndBroadcastEvacuation(
           ),
           onPressed: () => Navigator.of(ctx).pop(true),
           child: Text(
-            'BROADCAST',
+            context.l10n.broadcast,
             style: GoogleFonts.jetBrainsMono(
                 fontWeight: FontWeight.bold, letterSpacing: 0.5),
           ),
@@ -90,7 +91,7 @@ Future<void> confirmAndBroadcastEvacuation(
     backgroundColor: error == null ? context.palette.surface : AppColors.critical,
     duration: Duration(seconds: error == null ? 4 : 8),
     content: Text(
-      error ?? 'Evacuation order broadcast to all connected workers.',
+      localizeMessage(context.l10n, error ?? 'Evacuation order broadcast to all connected workers.'),
       style: GoogleFonts.inter(color: Colors.white, fontSize: 13),
     ),
   ));
@@ -135,8 +136,8 @@ class EvacuationAlarmBanner extends ConsumerWidget {
                 children: [
                   Text(
                     active.length > 1
-                        ? 'EVACUATION ORDER (${active.length} ACTIVE)'
-                        : 'EVACUATION ORDER',
+                        ? context.l10n.evacBannerTitleCount(active.length)
+                        : context.l10n.evacBannerTitle,
                     style: GoogleFonts.jetBrainsMono(
                       color: Colors.white,
                       fontSize: 12,
@@ -152,7 +153,13 @@ class EvacuationAlarmBanner extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _issuedBy(order, mine),
+                    _issuedBy(
+                        context,
+                        order,
+                        mine,
+                        ref.watch(workerNamesProvider).labelOf(
+                            order.workerId,
+                            Localizations.localeOf(context).languageCode)),
                     style: GoogleFonts.jetBrainsMono(
                         color: Colors.white70, fontSize: 9),
                   ),
@@ -164,7 +171,7 @@ class EvacuationAlarmBanner extends ConsumerWidget {
                 onPressed: () => _confirmClear(context, ref, order),
                 style: TextButton.styleFrom(foregroundColor: Colors.white),
                 child: Text(
-                  'ALL\nCLEAR',
+                  context.l10n.evacAllClearButton,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.jetBrainsMono(
                       fontSize: 10, fontWeight: FontWeight.bold),
@@ -176,13 +183,15 @@ class EvacuationAlarmBanner extends ConsumerWidget {
     );
   }
 
-  static String _issuedBy(EvacuationOrder o, bool mine) {
+  static String _issuedBy(
+      BuildContext context, EvacuationOrder o, bool mine, String who) {
     final t = o.issuedAt;
     final hhmm =
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final l = context.l10n;
     return mine
-        ? 'ISSUED BY YOU AT $hhmm'
-        : 'ISSUED BY ${workerLabel(o.workerId)} AT $hhmm';
+        ? l.evacIssuedByYou(hhmm)
+        : l.evacIssuedBy(who, hhmm);
   }
 
   Future<void> _confirmClear(
@@ -191,23 +200,23 @@ class EvacuationAlarmBanner extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: context.palette.surface,
-        title: Text('SEND ALL CLEAR?',
+        title: Text(context.l10n.evacSendAllClearTitle,
             style: GoogleFonts.jetBrainsMono(
                 color: context.palette.textPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.bold)),
         content: Text(
-          'Only do this once the area has been confirmed safe.',
+          context.l10n.evacSendAllClearBody,
           style: GoogleFonts.inter(color: context.palette.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('CANCEL'),
+            child: Text(context.l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('ALL CLEAR'),
+            child: Text(context.l10n.allClear),
           ),
         ],
       ),
@@ -216,7 +225,7 @@ class EvacuationAlarmBanner extends ConsumerWidget {
     final error = await ref.read(evacuationProvider.notifier).clear(order);
     if (error != null && context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+          .showSnackBar(SnackBar(content: Text(localizeMessage(context.l10n, error))));
     }
   }
 }

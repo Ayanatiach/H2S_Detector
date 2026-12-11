@@ -15,6 +15,8 @@ import '../../providers/baseline_provider.dart';
 import '../../widgets/calibration_required_dialog.dart';
 import 'scanner_overlay.dart';
 import 'scan_result_screen.dart';
+import '../../l10n/l10n_ext.dart';
+import '../../l10n/localize_message.dart';
 
 /// Full-screen camera scanner screen for dosimeter strip reading.
 ///
@@ -146,7 +148,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.inter(color: Colors.white)),
+        content: Text(localizeMessage(context.l10n, message),
+            style: GoogleFonts.inter(color: Colors.white)),
         backgroundColor: AppColors.critical,
       ),
     );
@@ -243,9 +246,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Calibration complete  •  L*=${reading.labL.toStringAsFixed(1)}  '
-              'a*=${reading.labA.toStringAsFixed(1)}  '
-              'b*=${reading.labB.toStringAsFixed(1)}',
+              context.l10n.scannerCalibrationComplete(
+                reading.labL.toStringAsFixed(1),
+                reading.labA.toStringAsFixed(1),
+                reading.labB.toStringAsFixed(1),
+              ),
               style:
                   GoogleFonts.jetBrainsMono(color: Colors.white, fontSize: 12),
             ),
@@ -379,7 +384,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           ),
           const SizedBox(height: 20),
           Text(
-            'INITIALIZING CAMERA…',
+            context.l10n.scannerInitializing,
             style: GoogleFonts.jetBrainsMono(
               color: AppColors.reticle.withValues(alpha: 0.7),
               fontSize: 11,
@@ -404,7 +409,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 color: AppColors.critical, size: 64),
             const SizedBox(height: 20),
             Text(
-              error,
+              localizeMessage(context.l10n, error),
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
                 color: AppColors.textSecondary,
@@ -416,7 +421,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             OutlinedButton.icon(
               onPressed: () => ref.read(cameraProvider.notifier).initialize(),
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text('RETRY',
+              label: Text(context.l10n.retry,
                   style: GoogleFonts.jetBrainsMono(letterSpacing: 1.5)),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.reticle,
@@ -447,7 +452,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'CALIBRATION MODE — Center an UNEXPOSED strip directly on the CALIBRATE POINT',
+              context.l10n.scannerCalibrationBanner,
               style: GoogleFonts.jetBrainsMono(
                 color: KineticColors.amber,
                 fontSize: 10,
@@ -535,9 +540,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                   Text(
                     _isCalibrationMode
                         ? (!isCalibrated
-                            ? 'CALIBRATE FIRST' // locked label
-                            : 'CALIBRATION MODE')
-                        : 'OPTICAL LINK ACTIVE',
+                            ? context.l10n.scannerChipCalibrateFirst // locked label
+                            : context.l10n.scannerChipCalibrationMode)
+                        : context.l10n.scannerChipOpticalLink,
                     style: GoogleFonts.barlowCondensed(
                       color: _isCalibrationMode
                           ? KineticColors.amber
@@ -588,7 +593,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           ),
           const SizedBox(width: 12),
           Text(
-            AppStrings.processingLabel,
+            context.l10n.scannerProcessing,
             style: GoogleFonts.jetBrainsMono(
               color: AppColors.reticle,
               fontSize: 12,
@@ -769,10 +774,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           // Label
           Text(
             isBusy
-                ? AppStrings.processingLabel
+                ? context.l10n.scannerProcessing
                 : (_isCalibrationMode
-                    ? 'CAPTURE CALIBRATION ZERO'
-                    : AppStrings.captureButton),
+                    ? context.l10n.scannerCaptureCalibration
+                    : context.l10n.scannerCapture),
             style: GoogleFonts.jetBrainsMono(
               color: isBusy ? AppColors.textSecondary : ringColor,
               fontSize: 10.5,
@@ -916,7 +921,7 @@ class _PermissionDeniedView extends StatelessWidget {
 
             // Title
             Text(
-              'CAMERA ACCESS REQUIRED',
+              context.l10n.scannerCameraAccessRequired,
               textAlign: TextAlign.center,
               style: GoogleFonts.jetBrainsMono(
                 color: AppColors.textPrimary,
@@ -930,8 +935,8 @@ class _PermissionDeniedView extends StatelessWidget {
             // Body
             Text(
               isPermanent
-                  ? AppStrings.errorCameraPermission
-                  : 'Camera permission is needed to photograph\nthe dosimeter strip for H₂S analysis.',
+                  ? context.l10n.msgCameraPermissionDenied
+                  : context.l10n.scannerCameraPermissionBody,
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
                 color: AppColors.textSecondary,
@@ -949,7 +954,7 @@ class _PermissionDeniedView extends StatelessWidget {
                   onPressed: onOpenSettings,
                   icon: const Icon(Icons.settings_rounded, size: 18),
                   label: Text(
-                    'OPEN SETTINGS',
+                    context.l10n.openSettings,
                     style: GoogleFonts.jetBrainsMono(
                       letterSpacing: 1.5,
                       fontWeight: FontWeight.bold,
@@ -971,7 +976,7 @@ class _PermissionDeniedView extends StatelessWidget {
                   onPressed: onRetry,
                   icon: const Icon(Icons.camera_alt_rounded, size: 18),
                   label: Text(
-                    'GRANT PERMISSION',
+                    context.l10n.grantPermission,
                     style: GoogleFonts.jetBrainsMono(
                       letterSpacing: 1.5,
                       fontWeight: FontWeight.bold,

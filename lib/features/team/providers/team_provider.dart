@@ -9,6 +9,7 @@ import '../../../providers/readings_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../providers/worker_provider.dart';
 import '../models/team_member.dart';
+import '../../profile/profile_provider.dart';
 
 enum TeamFilter {
   all,
@@ -128,6 +129,8 @@ class TeamNotifier extends StateNotifier<TeamState> {
       final remote = await service.fetchTeamReadings();
       if (!mounted) return;
       _remote = remote;
+      // Names and approved photos may have changed since the last visit.
+      _ref.invalidate(directoryProvider);
       state = state.copyWith(
         isLoading: false,
         clearError: true,

@@ -11,6 +11,7 @@ import '../scanner/scanner_screen.dart';
 import '../team/views/team_safety_screen.dart';
 import '../../widgets/calibration_required_dialog.dart';
 import '../../widgets/evacuation_widgets.dart';
+import '../../l10n/l10n_ext.dart';
 
 /// Main Shell hosting the docked athletic 4-tab navigation:
 ///   1. ZONES (Facility Radar Map)
@@ -127,7 +128,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   // Tab 0: ZONES
                   _buildNavItem(
                     index: 0,
-                    label: 'ZONES',
+                    label: context.l10n.navZones,
                     icon: Icons.radar_rounded,
                     isActive: _currentIndex == 0,
                     isDark: isDark,
@@ -139,7 +140,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   // Tab 2: TEAM
                   _buildNavItem(
                     index: 2,
-                    label: 'TEAM',
+                    label: context.l10n.navTeam,
                     icon: Icons.group_rounded,
                     isActive: _currentIndex == 2,
                     isDark: isDark,
@@ -148,7 +149,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   // Tab 3: LOGS
                   _buildNavItem(
                     index: 3,
-                    label: 'LOGS',
+                    label: context.l10n.navLogs,
                     icon: Icons.show_chart_rounded,
                     isActive: _currentIndex == 3,
                     isDark: isDark,
@@ -241,7 +242,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'SCAN',
+              context.l10n.navScan,
               style: GoogleFonts.barlowCondensed(
                 fontSize: 11,
                 fontWeight: FontWeight.w900,

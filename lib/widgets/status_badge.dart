@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/exposure_status.dart';
+import '../l10n/l10n_ext.dart';
+import '../l10n/localized_labels.dart';
 
 /// Compact pill badge displaying an [ExposureStatus] label with its colour.
 class StatusBadge extends StatelessWidget {
@@ -42,7 +44,7 @@ class StatusBadge extends StatelessWidget {
           Icon(status.icon, color: status.color, size: large ? 22 : 13),
           SizedBox(width: large ? 8 : 5),
           Text(
-            status.label,
+            status.localizedLabel(context.l10n),
             style: GoogleFonts.jetBrainsMono(
               color: status.color,
               fontSize: fontSize,

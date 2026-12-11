@@ -69,7 +69,7 @@
 
 	<!-- Camera permission for dosimeter strip scanning -->
 	<key>NSCameraUsageDescription</key>
-	<string>H₂S Detector uses the camera to photograph your colorimetric dosimeter strip for H₂S exposure analysis.</string>
+	<string>H₂S Detector uses the camera to photograph your colorimetric dosimeter strip for H₂S exposure analysis, and to take your profile photo.</string>
 
 	<!-- Photo library (not strictly required but avoids App Store warnings) -->
 	<key>NSPhotoLibraryUsageDescription</key>

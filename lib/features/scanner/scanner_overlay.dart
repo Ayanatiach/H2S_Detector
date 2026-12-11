@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/kinetic_colors.dart';
+import '../../l10n/l10n_ext.dart';
 
 /// Fullscreen camera overlay for the dosimeter scanner.
 ///
@@ -136,8 +137,8 @@ class _ScannerOverlayState extends State<ScannerOverlay>
                           ),
                           child: Text(
                             widget.isCalibrationMode
-                                ? 'CALIBRATION TARGET POINT'
-                                : 'CALIBRATE POINT',
+                                ? context.l10n.overlayCalibrationTarget
+                                : context.l10n.overlayCalibratePoint,
                             style: GoogleFonts.jetBrainsMono(
                               color: widget.isCalibrationMode
                                   ? KineticColors.amber
@@ -159,7 +160,7 @@ class _ScannerOverlayState extends State<ScannerOverlay>
                       child: Column(
                         children: [
                           Text(
-                            'ALIGN DOSIMETER STRIP WITHIN FRAME',
+                            context.l10n.overlayAlign,
                             textAlign: TextAlign.center,
                             style: GoogleFonts.barlowCondensed(
                               color: Colors.white,
@@ -170,7 +171,7 @@ class _ScannerOverlayState extends State<ScannerOverlay>
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Keep strip illuminated & level',
+                            context.l10n.overlayKeepLit,
                             textAlign: TextAlign.center,
                             style: GoogleFonts.inter(
                               color: Colors.white60,
